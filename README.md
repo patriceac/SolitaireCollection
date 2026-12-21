@@ -2,14 +2,14 @@
 
 Play five solitaire variants and ten casual games offline on Windows. Each game has daily challenges and saves your progress separately.
 
-Version 1.1.0 adds **Gem Drop**, **Mahjong 3D**, **Ultimate Word Games** and **Minesweeper**. Ultimate Word Games includes Word Paths, Word Twister and Crosswords, with offline word lists and clues in English, French and Spanish.
+Ultimate Word Games includes Word Paths, Word Twister and Crosswords, with offline word lists and clues in English, French and Spanish.
 
 ## Download for Windows
 
 Choose one download for **64-bit Windows**. Both include all 15 games and the .NET runtime.
 
-- **[Download the installer (v1.1.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.0/SolitaireCollection-1.1.0-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
-- **[Download the portable app (v1.1.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.0/SolitaireCollection.exe)** to play without installing.
+- **[Download the installer (v1.1.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.1/SolitaireCollection-1.1.1-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
+- **[Download the portable app (v1.1.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.1/SolitaireCollection.exe)** to play without installing.
 
 Both files are self-signed and timestamped by DigiCert. Windows may show an unknown publisher warning. See the [latest release](https://github.com/patriceac/SolitaireCollection/releases/latest) for release notes and SHA-256 checksums.
 
