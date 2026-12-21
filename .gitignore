@@ -1,0 +1,18 @@
+.vs/
+bin/
+obj/
+Release/
+*.user
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+*.local
+
+# Local design drafts and source captures
+/Design/Original-concept/
+/Design/References/
+/Design/Icon-proposals/*
+!/Design/Icon-proposals/01-Classic-spade.png
+/Design/Artwork-prompts.txt

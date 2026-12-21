@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>SolitaireCollection.Desktop</RootNamespace>
+    <AssemblyName>SolitaireCollection</AssemblyName>
+    <Product>Solitaire Collection</Product>
+    <Version>1.0.1</Version>
+    <AssemblyTitle>Solitaire Collection</AssemblyTitle>
+    <Company>Solitaire Collection</Company>
+    <Description>Solitaire Collection</Description>
+    <ApplicationIcon>Assets\Solitaire.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\SolitaireCollection.Core.csproj">
+      <AdditionalProperties Condition="'$(PublishProfile)' == 'Portable'">DebugSymbols=false;DebugType=None</AdditionalProperties>
+    </ProjectReference>
+    <Resource Include="Assets\*.png" />
+    <Resource Include="..\Design\Icon-proposals\01-Classic-spade.png" Link="Assets\ClassicSpade.png" />
+  </ItemGroup>
+</Project>
