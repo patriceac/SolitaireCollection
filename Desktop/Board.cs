@@ -32,6 +32,7 @@ internal abstract class Board(Session session, Words words)
     protected void Animate() => Redraw?.Invoke();
     public abstract void Draw(DrawingContext dc);
     public virtual void Down(Point p) { }
+    public virtual void RightClick(Point p) { }
     public virtual void Move(Point p) { }
     public virtual void Up(Point p) { }
     public virtual void Cancel() { }
@@ -67,6 +68,14 @@ internal sealed class Surface : FrameworkElement
         CaptureMouse();
         interact();
         board.Down(board.Pointer = e.GetPosition(this));
+        e.Handled = true;
+    }
+    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        if (board.Busy || IsMouseCaptured) return;
+        Focus();
+        interact();
+        board.RightClick(board.Pointer = e.GetPosition(this));
         e.Handled = true;
     }
     protected override void OnMouseMove(MouseEventArgs e)

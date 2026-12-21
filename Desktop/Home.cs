@@ -11,7 +11,8 @@ namespace SolitaireCollection.Desktop;
 internal sealed partial class MainWindow
 {
     private static readonly int[] TopX = [24, 297, 570, 844, 1117];
-    private static readonly int[] LowerX = [42, 278, 515, 751, 987, 1224];
+    private static readonly int[] LowerX = [33, 298, 564, 829, 1095, 1360, 1626];
+    private const int CoverTop = 118, CoverHeight = 365, CasualTop = CoverTop + CoverHeight;
 
     private void Home()
     {
@@ -45,20 +46,21 @@ internal sealed partial class MainWindow
         scene.Put(Button(words[Label.Settings], Options, "", 58, 65), 1591, 4);
 
         var upper = new LinearGradientBrush(ColorOf("#0C3874"), ColorOf("#0A3164"), 0);
-        scene.Put(Box(upper, 1672, 518), 0, 69);
+        scene.Put(Box(upper, 1672, CasualTop - 69), 0, 69);
         void Heading(Label label, double top)
         {
             scene.Put(Box(Mint, 35, 7, 3.5), 50, top + 23);
             scene.Put(Text(words[label], 39, bold: true), 101, top - 4);
         }
-        Heading(Label.Solitaire, 85);
-        Heading(Label.CasualGames, 598);
+        Heading(Label.Solitaire, 73);
+        Heading(Label.CasualGames, CasualTop + 1);
 
-        // Use the two supplied strips at their original aspect ratios. The hit targets are
-        // independent native buttons, including focus navigation and localized names.
-        const int ax = 141, ay = 133, bx = 98, by = 657;
-        scene.Put(Box(EdgeGradient(true), ax + 16, 453), 0, ay);
-        scene.Put(Box(EdgeGradient(false), ax + 16, 453), ax + 1390 - 16, ay);
+        // Scale the artwork and native buttons together. Both casual rows stay visible.
+        const double scale = CoverHeight / 453d, margin = (WidthUnits - 1390 * scale) / 2;
+        var cards = new Canvas { Width = 1390, Height = 453, RenderTransform = new ScaleTransform(scale, scale) };
+        scene.Put(Box(EdgeGradient(true), margin + 16, CoverHeight), 0, CoverTop);
+        scene.Put(Box(EdgeGradient(false), margin + 16, CoverHeight), WidthUnits - margin - 16, CoverTop);
+        scene.Put(cards, margin, CoverTop);
         var covers = Sprite("Solitaire", 0, 0, 1390, 453);
         // Blend only the empty outer margins into the background. Every cover stays opaque.
         covers.OpacityMask = new LinearGradientBrush(new GradientStopCollection
@@ -66,16 +68,23 @@ internal sealed partial class MainWindow
             new(Colors.Transparent, 0), new(Colors.White, .011),
             new(Colors.White, .989), new(Colors.Transparent, 1)
         }, 0);
-        scene.Put(covers, ax, ay);
-        scene.Put(Box(new LinearGradientBrush(ColorOf("#53001939"), ColorOf("#00001939"), 90), 1672, 22), 0, 586);
-        scene.Put(Sprite("Casual", 0, 0, 1476, 281), bx, by);
+        cards.Put(covers, 0, 0);
         for (int i = 0; i < TopX.Length; i++)
-            Tile((GameKind)i, ax + TopX[i], ay + 18, 250, 420);
-        for (int i = 0; i < LowerX.Length; i++)
-            Tile((GameKind)(i + 5), bx + LowerX[i], by + 17, 198, 226);
+            Tile(cards, (GameKind)i, TopX[i], 18, 250, 420);
+        scene.Put(Box(new LinearGradientBrush(ColorOf("#53001939"), ColorOf("#00001939"), 90), 1672, 16), 0, CasualTop);
+        const double zoom = .755;
+        var casual = new Canvas { Width = 1872, Height = 535, RenderTransform = new ScaleTransform(zoom, zoom) };
+        scene.Put(casual, (WidthUnits - 1872 * zoom) / 2, 529);
+        // Slots follow the supplied seven-column strip. Only the ten playable covers are packaged.
+        for (int i = 0; i < 10; i++)
+        {
+            int x = LowerX[i % 7], y = i / 7 * 281;
+            casual.Put(Sprite("Casual", i % 5 * 227, i / 5 * 257, 227, 257), x - 3, y - 3);
+            Tile(casual, (GameKind)(i + 5), x, y, 213, 243);
+        }
     }
 
-    private void Tile(GameKind kind, int x, int y, int width, int height)
+    private void Tile(Canvas parent, GameKind kind, int x, int y, int width, int height)
     {
         var canvas = new Canvas { Width = width, Height = height, Background = Brushes.Transparent };
         int i = (int)kind;
@@ -109,25 +118,31 @@ internal sealed partial class MainWindow
                 }
                 else
                 {
-                    string[] shades = ["#02777A", "#03003B", "#0A0835", "#0F341A", "#04367E", "#08336B"];
+                    string[] shades = ["#02777A", "#03003B", "#0A0835", "#0F341A", "#04367E", "#08336B",
+                        "#64224C", "#0C408F", "#103662", "#033CDF"];
                     var color = ColorOf(shades[i - 5]);
                     var gradient = new LinearGradientBrush(color, color, 90);
                     gradient.GradientStops.Clear();
                     gradient.GradientStops.Add(new(Color.FromArgb(0, color.R, color.G, color.B), 0));
-                    gradient.GradientStops.Add(new(color, .16));
-                    gradient.GradientStops.Add(new(color, .75));
+                    gradient.GradientStops.Add(new(color, .10));
+                    gradient.GradientStops.Add(new(color, .87));
                     gradient.GradientStops.Add(new(Color.FromArgb(0, color.R, color.G, color.B), 1));
-                    canvas.Put(Box(gradient, 194, 49), 2, 2);
-                    canvas.Put(Fit(Text(title, 26), 188, 39), 5, 3);
+                    int h = kind == GameKind.WordGames ? 88 : 51;
+                    canvas.Put(Box(gradient, width - 4, h), 2, 2);
+                    if (kind == GameKind.WordGames)
+                        title = title.Replace(" de ", " de\n");
+                    var caption = Text(title, 28);
+                    caption.TextAlignment = TextAlignment.Center;
+                    canvas.Put(Fit(caption, width - 10, h - 9), 5, 3);
                 }
             }
             if (kind == GameKind.Jigsaw)
             {
-                canvas.Put(Box(Ink("#B60024"), 101, 28), 93, 49);
-                canvas.Put(Fit(Text(words[Label.New], 23, bold: true), 99, 27), 94, 49);
+                canvas.Put(Box(Ink("#B60024"), 110, 31), 100, 54);
+                canvas.Put(Fit(Text(words[Label.New], 23, bold: true), 107, 30), 101, 54);
             }
         }
-        var button = Button(title, () => Choose(kind), canvas, height, width);
+        var button = Button(words.Title(kind), () => Choose(kind), canvas, height, width);
         // Keep the text masks opaque when a modal window disables the menu.
         button.Opacity = 1;
         var focus = Box(Brushes.Transparent, width, height, 6);
@@ -138,6 +153,6 @@ internal sealed partial class MainWindow
         canvas.Put(focus, 0, 0);
         button.MouseEnter += (_, _) => focus.Opacity = 1;
         button.MouseLeave += (_, _) => focus.Opacity = 0;
-        scene.Put(button, x, y);
+        parent.Put(button, x, y);
     }
 }

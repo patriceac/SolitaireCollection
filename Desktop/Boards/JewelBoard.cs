@@ -295,7 +295,7 @@ internal sealed class JewelBoard : Board
     ];
     private static readonly DrawingGroup[] Jewels = Cuts.Select(Facets).ToArray();
 
-    private static void Gem(DrawingContext dc, int kind, Point at, double size = 1)
+    internal static void Gem(DrawingContext dc, int kind, Point at, double size = 1)
     {
         if (kind == 0 || size <= 0) return;
         dc.PushTransform(new MatrixTransform(size, 0, 0, size, at.X, at.Y));

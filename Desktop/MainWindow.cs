@@ -103,8 +103,8 @@ internal sealed partial class MainWindow : Window
             if (game == null)
             {
                 Band(Ink("#031E49"), 0, 69);
-                Band(Ink(left ? "#0C3874" : "#0A3164"), 69, 64);
-                Band(EdgeGradient(left), 133, 453);
+                Band(Ink(left ? "#0C3874" : "#0A3164"), 69, CoverTop - 69);
+                Band(EdgeGradient(left), CoverTop, CoverHeight);
             }
             else
             {
@@ -160,13 +160,15 @@ internal sealed partial class MainWindow : Window
             Message(words[Label.SaveError], words[Label.Close], Dismiss);
         }
         if (game == null || board == null || overlay != null || !IsActive) return;
+        game.UpdateClock();
         if (!finished && !board.Busy && (game.Round.IsWon || game.Round.IsLost))
         {
             finished = true;
             GameOver();
             return;
         }
-        timeText.Text = FormatTime(game.Seconds);
+        timeText.Text = FormatTime(game.DisplaySeconds);
+        if (game.Round is Mahjong3D) status.Text = board.Status;
         if (hintAt != 0 && now - hintAt > 6500) Touch();
         if (Settings.AutomaticHints && board.Hint == null && !board.Busy && !surface!.IsMouseCaptured &&
             now - lastInput > 20000) ShowHint();
@@ -210,8 +212,8 @@ internal sealed partial class MainWindow : Window
         else if (ctrl && e.Key == Key.Y) Undo(true);
         else if (e.Key == Key.F2 || ctrl && e.Key == Key.N) Choose(game.Kind, true);
         else if (e.Key == Key.F1) Help(game.Kind);
-        else if (e.Key == Key.H) ShowHint();
-        else if (e.Key == Key.P) Pause();
+        else if (e.Key == Key.H && (ctrl || game.Kind != GameKind.WordGames)) ShowHint();
+        else if (e.Key == Key.P && (ctrl || game.Kind != GameKind.WordGames)) Pause();
         else if (e.Key == Key.Home) Home();
         else if (!board.Busy && board.KeyDown(e.Key)) Touch();
         else if (e.Key == Key.Escape) Pause();

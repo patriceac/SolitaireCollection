@@ -1,0 +1,331 @@
+using SolitaireCollection.Core;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Label = SolitaireCollection.Core.Label;
+
+namespace SolitaireCollection.Desktop;
+
+internal sealed class Mahjong3DBoard : Board
+{
+    private Mahjong3D Game => (Mahjong3D)Round;
+    private static readonly Point LeftArrow = new(180, 346), RightArrow = new(1428, 346);
+    private static readonly Rect ShuffleButton = new(650, 337, 300, 86);
+    private static readonly Rect FaceBox = new(-49, -49, 98, 98);
+    private static readonly DrawingGroup[] Symbols = Enumerable.Range(0, 18).Select(MakeSymbol).ToArray();
+    private static readonly Brush[] Tops = [Blend("#FFFFFF", "#E5D6C7"), Blend("#FFFAC0", "#FFD130"),
+        Blend("#FEFFFF", "#A9D7FF"), Blend("#F2FFF8", "#86FFC3")];
+    private static readonly Brush[] Lefts = [Blend("#FDF6F0", "#C7AD96"), Blend("#FFF280", "#E59609"),
+        Blend("#EEF9FF", "#80AFE4"), Blend("#ECFFF5", "#89F7B9")];
+    private static readonly Brush[] Rights = [Blend("#F6EEE6", "#B59E88"), Blend("#FFE354", "#AD6505"),
+        Blend("#C7E4FF", "#7190B9"), Blend("#D6FFE5", "#6DDFA2")];
+    private static readonly Brush Shadow = new RadialGradientBrush(UI.ColorOf("#BC00102C"), UI.ColorOf("#0000102C"));
+    private static readonly Brush CubeShade = UI.Ink("#690D1530");
+    private static readonly Brush ArrowFill = Blend("#1A63AE", "#002557");
+    private static readonly Pen Bevel = new(UI.Ink("#97FFFFFF"), 1.8);
+    private static readonly Pen Edge = new(UI.Ink("#76614738"), 1.65);
+    private static readonly Pen ArrowEdge = new(UI.Ink("#69C1F8"), 2.8);
+    private static readonly Pen TurnPen = new(Brushes.White, 6.5)
+        { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+    private static readonly Geometry Arrow = Geometry.Parse("M -9,24 L 2,24 C 34,24 34,-20 3,-20 L -13,-20");
+    private static readonly Geometry PointHead = Geometry.Parse("M-26,-20 L-8,-32 L-8,-8 Z");
+    private static readonly Brush Mint = UI.Ink("#42FFAA"), Amber = UI.Ink("#FFE15F");
+    private static readonly Brush Ivory = UI.Ink("#DCC8B5");
+    private readonly Dictionary<(int, int, int), int> positions;
+    private readonly List<(int Id, Point Center)> order = [];
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly Stopwatch motion = new();
+    private Geometry outline = Geometry.Empty;
+    private Point anchor;
+    private double angle = Math.PI / 4, tilt = .34, originAngle, originTilt, target;
+    private int selected = -1, hover = -1, pressed = -1, hoveredArrow;
+    private bool down, dragging;
+    private bool Stuck => Game.Hint() == Mahjong3D.Shuffle;
+    private bool Suggested(int id) => Hint is Play h && (h.From == id || h.To == id);
+
+    public Mahjong3DBoard(Session session, Words words) : base(session, words)
+    {
+        positions = Game.Cubes.ToDictionary(c => (c.X, c.Y, c.Z), c => c.Id);
+        timer.Tick += (_, _) =>
+        {
+            double t = Math.Min(1, motion.Elapsed.TotalMilliseconds / 280);
+            angle = target + (originAngle - target) * (1 - t) * (1 - t) * (1 - t);
+            if (t == 1) timer.Stop();
+            Animate();
+        };
+    }
+
+    public override string Status => Stuck ? Words[Label.ShuffleHint] :
+        new Translation("Matching Pairs", "Paires de cubes", "Parejas de cubos").In(Words.Active) +
+        (Game.ComboAt(Session.Seconds) is int combo and > 1 ? $"   ×{combo}" : "");
+
+    private static Brush Blend(string light, string dark) =>
+        new LinearGradientBrush(UI.ColorOf(light), UI.ColorOf(dark), 65);
+
+    // The local axes project a unit cube onto the table. Both picking and drawing
+    // use its projected outline and the same back-to-front order at every angle.
+    public override void Draw(DrawingContext dc)
+    {
+        double cos = Math.Cos(angle), sin = Math.Sin(angle);
+        double rise = Math.Sqrt(1 - tilt * tilt), mid = (Game.Cubes.Max(c => c.X)) / 2.0;
+        Vector x = new(cos, tilt * sin), y = new(-sin, tilt * cos), z = new(0, rise);
+        Vector Center(MahjongCube c) => (c.X - mid) * x + (c.Y - mid) * y - (c.Z + .5) * z;
+        double radius = (Math.Abs(cos) + Math.Abs(sin)) * .5;
+        double top = Game.Cubes.Min(c => Center(c).Y) - radius * tilt - rise * .5;
+        double bottom = Game.Cubes.Max(c => Center(c).Y) + radius * tilt + rise * .5;
+        double scale = Math.Min(896 / ((2 * mid + 1) * Math.Sqrt(2)), 694 / (bottom - top));
+        Point origin = new(800, 374 - scale * (top + bottom) / 2);
+        Vector left = x * (sin < 0 ? -scale : scale), right = y * (cos < 0 ? -scale : scale);
+        if (left.X > right.X) (left, right) = (right, left);
+        Vector vertical = z * scale;
+        Point back = new Point() - (left + right + vertical) * .5;
+        Point front = back + left + right;
+        outline = RoundOutline([back, back + right, back + right + vertical,
+            front + vertical, back + left + vertical, back + left], scale * .075);
+        dc.DrawEllipse(Shadow, null, new Point(800, origin.Y + bottom * scale - 51), 500, 94);
+        order.Clear();
+        foreach (var cube in Game.Cubes.Where(c => !Game.IsRemoved(c.Id))
+            .OrderBy(c => rise * (sin * c.X + cos * c.Y) + tilt * c.Z))
+        {
+            Point center = origin + Center(cube) * scale;
+            order.Add((cube.Id, center));
+            dc.PushTransform(new TranslateTransform(center.X, center.Y));
+            bool marked = Suggested(cube.Id);
+            // A hint makes intervening blocks translucent. A free cube can sit
+            // under a suspended layer, hidden even from a nearly vertical view.
+            bool veil = !marked && Hint is { From: >= 0 } && order.Any(it =>
+                Suggested(it.Id) && (it.Center - center).Length < scale * 1.7);
+            if (veil) dc.PushOpacity(.16);
+            bool active = selected == cube.Id || hover == cube.Id && Game.IsFree(cube.Id);
+            int material = active ? 3 : cube.Bonus || cube.Face == Mahjong3D.Gold ? 1 :
+                cube.Face == Mahjong3D.Clock ? 2 : 0;
+            dc.PushTransform(new TranslateTransform(0, scale * .045));
+            dc.DrawGeometry(CubeShade, null, outline);
+            dc.Pop();
+            dc.DrawGeometry(material == 0 ? Ivory : Lefts[material], Edge, outline);
+            bool Covered(int dx, int dy) => !Game.IsRemoved(positions.GetValueOrDefault(
+                (cube.X + dx, cube.Y + dy, cube.Z), -1));
+            bool roof = marked || tilt > .65 || cube.Face >= Mahjong3D.Gold || Covered(sin < 0 ? -1 : 1, 0) &&
+                Covered(0, cos < 0 ? -1 : 1);
+            Face(dc, -vertical * .5, right, left, Tops[material], roof ? cube.Face : -1);
+            Face(dc, left * .5, right, vertical, Lefts[material], cube.Face);
+            Face(dc, right * .5, -left, vertical, Rights[material], cube.Face);
+            if (active || marked)
+            {
+                var tint = marked ? Amber : Mint;
+                dc.PushOpacity(.23);
+                dc.DrawGeometry(null, new Pen(tint, 20), outline);
+                dc.Pop();
+                dc.DrawGeometry(null, new Pen(tint, 9), outline);
+                dc.DrawGeometry(null, new Pen(Brushes.White, 3.5), outline);
+            }
+            else if (pressed == cube.Id && !Game.IsFree(pressed))
+                dc.DrawGeometry(null, new Pen(UI.Ink("#FF8379"), 5), outline);
+            if (veil) dc.Pop();
+            dc.Pop();
+        }
+        DrawArrow(dc, LeftArrow, 1);
+        DrawArrow(dc, RightArrow, -1);
+        if (Stuck)
+        {
+            dc.DrawRoundedRectangle(ArrowFill, new Pen(Mint, 3), ShuffleButton, 20, 20);
+            var title = new FormattedText(Words[Label.Shuffle], System.Globalization.CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 31, Brushes.White, 1);
+            dc.DrawText(title, new Point(800 - title.Width / 2, 380 - title.Height / 2));
+        }
+    }
+
+    private static void Face(DrawingContext dc, Vector center, Vector u, Vector v, Brush material, int symbol)
+    {
+        if (Math.Abs(Vector.CrossProduct(u, v)) < 1) return;
+        dc.PushTransform(new MatrixTransform(u.X / 100, u.Y / 100, v.X / 100, v.Y / 100, center.X, center.Y));
+        dc.DrawRoundedRectangle(material, Bevel, FaceBox, 8, 8);
+        if (symbol >= 0) dc.DrawDrawing(Symbols[symbol]);
+        dc.Pop();
+    }
+
+    private static Geometry RoundOutline(Point[] corners, double bevel)
+    {
+        Point Toward(Point a, Point b) => a + (b - a) * Math.Min(.4, bevel / (b - a).Length);
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(Toward(corners[0], corners[^1]), true, true);
+            for (int i = 0; i < corners.Length; i++)
+            {
+                var a = corners[i];
+                var b = corners[(i + 1) % corners.Length];
+                ctx.QuadraticBezierTo(a, Toward(a, b), true, false);
+                ctx.LineTo(Toward(b, a), true, false);
+            }
+        }
+        g.Freeze();
+        return g;
+    }
+
+    private void DrawArrow(DrawingContext dc, Point p, int sign)
+    {
+        dc.PushTransform(new MatrixTransform(sign, 0, 0, 1, p.X, p.Y));
+        dc.DrawEllipse(Shadow, null, new Point(0, 18), 77, 70);
+        var edge = hoveredArrow == sign ? new Pen(Mint, 4) : ArrowEdge;
+        dc.DrawEllipse(ArrowFill, edge, new Point(), 56, 56);
+        dc.DrawGeometry(null, TurnPen, Arrow);
+        dc.DrawGeometry(Brushes.White, null, PointHead);
+        dc.Pop();
+    }
+
+    private static DrawingGroup MakeSymbol(int face)
+    {
+        // Each identity has a distinct silhouette as well as a distinct color.
+        var (light, dark, path) = face switch
+        {
+            0 => ("#CC49BD", "#630565", "M0,31 C-9,24 -42,5 -32,-17 C-24,-34 -7,-28 0,-16 C8,-31 25,-34 33,-17 C42,2 14,21 0,31Z"),
+            1 => ("#FF5051", "#AB0618", "M0,-35 L27,0 0,35 -27,0Z"),
+            2 => ("#23C8DC", "#006672", "M0,-36 L10,-11 36,-10 16,6 23,32 0,17 -23,32 -16,6 -36,-10 -10,-11Z"),
+            3 => ("#73CE29", "#005312", "M-24,20 Q-39,-20 30,-34 Q38,32 -19,24 L-31,35 -34,32Z"),
+            4 or Mahjong3D.Gold => ("#FFE142", "#D37A00", "M0,-23 A23,23 0 1 1 0,23 A23,23 0 1 1 0,-23Z"),
+            5 => ("#76C6FF", "#073597", "M0,-36 C7,-19 29,-7 26,9 A26,24 0 0 1 -26,9 C-28,-5 -9,-20 0,-36Z"),
+            6 => ("#FFB146", "#B03D09", "M-2,-34 L26,-34 6,-6 26,-6 -18,36 -9,7 -30,7Z"),
+            7 => ("#5977F8", "#2B125D", "M15,-32 A31,31 0 1 0 31,12 A26,26 0 0 1 15,-32Z"),
+            8 => ("#F799D1", "#A52571", "M0,-18 C-15,-46 -45,-23 -20,-6 C-52,-5 -37,31 -13,14 C-24,45 24,45 13,14 C37,31 52,-5 20,-6 C45,-23 15,-46 0,-18Z"),
+            9 => ("#AB71E1", "#55119E", "M-34,-21 L-15,-6 0,-31 15,-6 34,-21 27,23 -27,23Z"),
+            10 => ("#3FACE5", "#094294", "M0,-34 L34,27 -34,27Z M0,-8 L-10,13 10,13Z"),
+            11 => ("#67DAD1", "#034C3F", "M-6,-30 L30,-23 28,-8 4,-13 4,16 A17,13 0 1 1 -6,4Z"),
+            12 => ("#FF9679", "#983C13", "M0,-32 L31,-15 31,15 0,32 -31,15 -31,-15Z M0,-15 L-14,-7 -14,7 0,15 14,7 14,-7Z"),
+            13 => ("#D65E65", "#751629", "M-32,-27 Q-13,-29 0,-8 Q13,-29 32,-27 Q39,-6 17,3 Q31,7 25,24 Q12,34 0,10 Q-12,34 -25,24 Q-31,7 -17,3 Q-39,-6 -32,-27Z"),
+            14 => ("#62B445", "#086443", "M-12,-32 L12,-32 12,-12 32,-12 32,12 12,12 12,32 -12,32 -12,12 -32,12 -32,-12 -12,-12Z"),
+            15 => ("#9484FD", "#401C98", "M-32,26 L-32,-26 0,-9 32,-26 32,26 0,10Z"),
+            _ => ("#6AD8FF", "#0B477E", "M-25,-32 L25,-32 Q26,-9 6,0 Q26,9 25,32 L-25,32 Q-26,9 -6,0 Q-26,-9 -25,-32Z")
+        };
+        var group = new DrawingGroup();
+        using (var dc = group.Open())
+        {
+            var shape = Geometry.Parse(path);
+            Brush shade = UI.Ink(dark);
+            if (face is 4 or Mahjong3D.Gold)
+                for (int ray = 0; ray < 12; ray++)
+                {
+                    dc.PushTransform(new RotateTransform(30 * ray));
+                    dc.DrawGeometry(Blend(light, dark), new Pen(shade, 1), Geometry.Parse("M-4,-23 L0,-38 4,-23Z"));
+                    dc.Pop();
+                }
+            dc.PushTransform(new TranslateTransform(0, 2));
+            dc.DrawGeometry(null, new Pen(UI.Ink("#96FFFFFF"), 4), shape);
+            dc.Pop();
+            dc.DrawGeometry(Blend(light, dark), new Pen(shade, 1.5), shape);
+            dc.PushClip(shape);
+            dc.DrawEllipse(UI.Ink("#37FFFFFF"), null, new Point(-14, -25), 27, 21);
+            if (face is 1 or 2)
+                dc.DrawGeometry(UI.Ink("#36000000"), null, Geometry.Parse("M-40,0 L0,0 0,-40 40,-40 0,0 40,0 0,40Z"));
+            if (face == 3)
+                dc.DrawGeometry(null, new Pen(shade, 2.8), Geometry.Parse("M-25,25 Q-9,0 23,-26"));
+            if (face == Mahjong3D.Clock)
+                dc.DrawGeometry(Brushes.White, null, Geometry.Parse("M-17,-20 L17,-20 0,0 16,23 -16,23 0,0Z"));
+            dc.Pop();
+        }
+        group.Freeze();
+        return group;
+    }
+
+    private int Hit(Point p)
+    {
+        int front = -1;
+        for (int i = order.Count - 1; i >= 0; i--)
+        {
+            var (id, center) = order[i];
+            if (Game.IsRemoved(id) || !outline.FillContains(new Point(p.X - center.X, p.Y - center.Y))) continue;
+            if (Hint == null || Suggested(id)) return id;
+            if (front < 0) front = id;
+        }
+        return front;
+    }
+
+    private void Rotate(int direction)
+    {
+        originAngle = angle;
+        target = (timer.IsEnabled ? target : angle) - direction * Math.PI / 2;
+        hover = pressed = -1;
+        down = dragging = false;
+        if (Animations)
+        {
+            motion.Restart();
+            timer.Start();
+        }
+        else angle = target;
+        Animate();
+    }
+
+    public override bool KeyDown(Key key)
+    {
+        if (key is Key.A or Key.Left) Rotate(-1);
+        else if (key is Key.D or Key.Right) Rotate(1);
+        else if (key == Key.S && Stuck) { Cancel(); Commit(Mahjong3D.Shuffle); }
+        else return false;
+        return true;
+    }
+
+    public override void Down(Point p)
+    {
+        if ((p - LeftArrow).Length <= 56) { Rotate(-1); return; }
+        if ((p - RightArrow).Length <= 56) { Rotate(1); return; }
+        if (Stuck && ShuffleButton.Contains(p)) { Cancel(); Commit(Mahjong3D.Shuffle); return; }
+        timer.Stop();
+        down = true;
+        dragging = false;
+        pressed = Hit(p);
+        anchor = p;
+        originAngle = angle;
+        originTilt = tilt;
+        Animate();
+    }
+
+    public override void Move(Point p)
+    {
+        if (down && (dragging || (p - anchor).Length > 8))
+        {
+            dragging = true;
+            angle = originAngle - (p.X - anchor.X) * Math.PI / 590;
+            tilt = Math.Clamp(originTilt + (p.Y - anchor.Y) / 600, .12, .985);
+            hover = pressed = -1;
+        }
+        else
+        {
+            int next = Hit(p);
+            int arrow = (p - LeftArrow).Length <= 56 ? 1 : (p - RightArrow).Length <= 56 ? -1 : 0;
+            if (next == hover && arrow == hoveredArrow) return;
+            hover = next;
+            hoveredArrow = arrow;
+        }
+        Animate();
+    }
+
+    public override void Up(Point p)
+    {
+        if (!down) return;
+        down = false;
+        int id = pressed;
+        pressed = -1;
+        if (!dragging && id == Hit(p))
+        {
+            if (id == selected || id == -1) selected = -1;
+            else if (Game.CanPair(selected, id))
+            {
+                var action = new Play(selected, id, (int)Session.Seconds);
+                selected = hover = -1;
+                if (Commit(action)) return;
+            }
+            else if (Game.IsFree(id)) selected = id;
+        }
+        dragging = false;
+        Refresh();
+    }
+
+    public override void Cancel()
+    {
+        timer.Stop();
+        down = dragging = false;
+        selected = hover = pressed = -1;
+    }
+}

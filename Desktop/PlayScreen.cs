@@ -83,6 +83,10 @@ internal sealed partial class MainWindow
             GameKind.Bubble => new BubbleBoard(game, words),
             GameKind.GravityBlocks => new BlocksBoard(game, words),
             GameKind.Jewel => new JewelBoard(game, words),
+            GameKind.GemDrop => new GemDropBoard(game, words),
+            GameKind.Mahjong3D => new Mahjong3DBoard(game, words),
+            GameKind.WordGames => new WordGamesBoard(game, words),
+            GameKind.Minesweeper => new MinesweeperBoard(game, words),
             _ => throw new InvalidOperationException()
         };
         board.Animations = Settings.Animations;
@@ -111,7 +115,7 @@ internal sealed partial class MainWindow
         redoButton = Add(Label.Redo, "\uE7A6", () => Undo(true));
         redoButton.ToolTip = "Ctrl+Y";
         hintButton = Add(Label.Hint, "\uEA80", ShowHint);
-        hintButton.ToolTip = "H";
+        hintButton.ToolTip = game.Kind == GameKind.WordGames ? "Ctrl+H" : "H";
         extras.Clear();
         foreach (var t in board.Tools)
         {
@@ -148,7 +152,7 @@ internal sealed partial class MainWindow
         }
         moveText.Text = game.Moves.ToString("N0");
         scoreText.Text = game.Round.Score.ToString("N0");
-        timeText.Text = FormatTime(game.Seconds);
+        timeText.Text = FormatTime(game.DisplaySeconds);
         status.Text = board.Status;
         undoButton.IsEnabled = game.CanUndo;
         redoButton.IsEnabled = game.CanRedo;

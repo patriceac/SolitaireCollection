@@ -249,7 +249,13 @@ internal sealed partial class MainWindow
             End();
             if (Settings.Sound) Sounds.Win();
         }
-        var panel = Dialog(words[win ? Label.Victory : Label.NoMoves], 620, Leave);
+        var loss = current.Kind switch
+        {
+            GameKind.Minesweeper => Label.MineHit,
+            GameKind.Mahjong3D => Label.TimeUp,
+            _ => Label.NoMoves
+        };
+        var panel = Dialog(words[win ? Label.Victory : loss], 620, Leave);
         if (win)
         {
             var trophy = Glyph("\uECA7", 80, Ink("#FFDD74"));
@@ -260,7 +266,7 @@ internal sealed partial class MainWindow
         }
         var line = Text($"{words[Label.Score]}  {current.Round.Score:N0}     {words[Label.Time]}  {FormatTime(current.Seconds)}     {words[Label.Moves]}  {current.Moves}", 23, Pale);
         panel.Children.Add(Fit(line, 615, 64));
-        if (!win && current.CanUndo)
+        if (!win && current.CanUndo && current.Kind != GameKind.Mahjong3D)
             Choice(panel, words[Label.Undo], () => { Dismiss(); Undo(false); }, true, "\uE7A7");
         if (current.Daily.HasValue)
         {
