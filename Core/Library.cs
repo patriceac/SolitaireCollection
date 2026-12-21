@@ -65,7 +65,7 @@ public sealed class Library
         if (shelf.TryGetValue(kind, out var old) && !old.Counted && old.Cursor > 0)
             Stats(kind).Update(Session.Restore(old));
         if (!daily.HasValue) Settings.LastMode[kind] = option;
-        var session = new Session(kind, option, daily: daily);
+        var session = new Session(kind, option, daily: daily, language: Settings.Language);
         Keep(session);
         return session;
     }

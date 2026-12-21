@@ -35,6 +35,20 @@ PeakGameTests.Run();
 LogicGameTests.Run();
 JigsawTests.Run();
 BlocksTests.Run();
+GemDropTests.Run();
+Mahjong3DTests.Run();
+WordGamesTests.Run();
+MinesweeperTests.Run();
+
+var french = new Session(GameKind.WordGames, seed: 171, language: Language.French);
+Check(french.TryPlay(french.Round.Hint()!.Value), "French word puzzle has no opening.");
+var savedWords = JsonSerializer.Deserialize<SavedRound>(JsonSerializer.Serialize(french.Save()))!;
+var resumedWords = Session.Restore(savedWords);
+Check(resumedWords.WordLanguage == Language.French && resumedWords.Round.Hint() == french.Round.Hint(),
+      "A resumed word puzzle must use the original language.");
+var tower = new Session(GameKind.Mahjong3D, seed: 56);
+var timeout = Session.Restore(tower.Save() with { Seconds = tower.DisplaySeconds });
+Check(timeout.DisplaySeconds == 0 && timeout.Round.IsLost, "Restoring a timed game must not reset its clock.");
 
 foreach (var (culture, expected) in new[] { ("en-GB", Language.English), ("fr-CA", Language.French),
     ("es-MX", Language.Spanish), ("de-DE", Language.English) })
@@ -102,4 +116,4 @@ foreach (var kind in Enum.GetValues<GameKind>())
         Check(challenge.Hint() is Play action && challenge.TryPlay(action), $"Daily {kind} has no next step.");
     Check(challenge.IsWon, $"Daily {kind} did not finish.");
 }
-Console.WriteLine("Solitaire Collection passed all 11 game and daily checks, save/restore and EN/FR/ES.");
+Console.WriteLine($"Solitaire Collection passed all {Enum.GetValues<GameKind>().Length} game and daily checks, save/restore and EN/FR/ES.");

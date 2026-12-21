@@ -27,7 +27,8 @@ public enum Label
     Sound, Animation, FullScreen, ExitFullScreen, SaveError, ShuffleHint, EmptyColumn,
     Deal, Pass, Target, Lines, Matches, Misses, Pieces, Cards, Remaining, Recycle, StockEmpty,
     ShowSolution, FinishHint, ChooseGame, NoStats, ResumePrompt, NewBest, Version,
-    ClassicSolitaire, New, Swap, Reserve, WonToday, Practice, NoHint
+    ClassicSolitaire, New, Swap, Reserve, WonToday, Practice, NoHint,
+    MinesRemaining, FlagMode, MineHit, TimeUp, InProgress, FindWords
 }
 
 public sealed class Words
@@ -145,7 +146,13 @@ public sealed class Words
         [Label.Swap] = new("Swap", "Échanger", "Cambiar"),
         [Label.Reserve] = new("Bonus jewels", "Joyaux bonus", "Joyas de reserva"),
         [Label.WonToday] = new("Today’s challenge complete", "Défi du jour réussi", "Desafío de hoy completado"),
-        [Label.Practice] = new("Random deal", "Partie aléatoire", "Partida aleatoria")
+        [Label.Practice] = new("Random deal", "Partie aléatoire", "Partida aleatoria"),
+        [Label.MinesRemaining] = new("Mines remaining", "Mines restantes", "Minas restantes"),
+        [Label.FlagMode] = new("Flag mode", "Mode drapeau", "Modo bandera"),
+        [Label.MineHit] = new("You hit a mine", "Tu as touché une mine", "Has pisado una mina"),
+        [Label.TimeUp] = new("Time’s up", "Temps écoulé", "Se acabó el tiempo"),
+        [Label.InProgress] = new("In progress", "En cours", "En curso"),
+        [Label.FindWords] = new("Find words", "Trouve les mots", "Busca palabras")
     };
 
     private static readonly Dictionary<GameKind, Translation> Titles = new()
@@ -160,11 +167,31 @@ public sealed class Words
         [GameKind.Jewel] = new("Jewel", "Joyaux", "Joyas"),
         [GameKind.GravityBlocks] = new("Gravity Blocks", "Blocs à gravité", "Bloques y gravedad"),
         [GameKind.Sudoku] = new("Sudoku", "Sudoku", "Sudoku"),
-        [GameKind.Jigsaw] = new("Jigsaw", "Puzzle", "Rompecabezas")
+        [GameKind.Jigsaw] = new("Jigsaw", "Puzzle", "Rompecabezas"),
+        [GameKind.GemDrop] = new("Gem Drop", "Chute de gemmes", "Caída de gemas"),
+        [GameKind.Mahjong3D] = new("Mahjong 3D", "Mahjong 3D", "Mahjong 3D"),
+        [GameKind.WordGames] = new("Ultimate Word Games", "Jeux de lettres", "Juegos de palabras"),
+        [GameKind.Minesweeper] = new("Minesweeper", "Démineur", "Buscaminas")
     };
 
     private static readonly Dictionary<GameKind, Translation> Instructions = new()
     {
+        [GameKind.GemDrop] = new(
+            "Select a group of at least two gems of the same color touching along an edge. Break all the adjacent stone blocks before you run out of moves. Groups of 4, 6 or 8 create stronger special gems. Select a special gem to activate it. Collect the mission color to earn a fireball, then select the launcher and a target.",
+            "Sélectionne au moins deux gemmes de même couleur qui se touchent par un côté. Brise tous les blocs de pierre voisins avant d’épuiser tes coups. Les groupes de 4, 6 ou 8 créent des gemmes spéciales de plus en plus puissantes. Clique dessus pour les activer. Récolte la couleur demandée pour gagner une boule de feu, puis choisis le lanceur et une cible.",
+            "Selecciona un grupo de al menos dos gemas del mismo color unidas por un lado. Rompe todos los bloques de piedra adyacentes antes de agotar tus movimientos. Los grupos de 4, 6 u 8 crean gemas especiales cada vez más potentes. Tócalas para activarlas. Recoge el color de la misión para ganar una bola de fuego y elige el lanzador y un objetivo."),
+        [GameKind.Mahjong3D] = new(
+            "Use the arrows to rotate the tower. Match cubes with the same symbol and two adjoining sides open. Make quick matches to build a multiplier. Clocks add time and gold pairs turn other cubes into bonuses. Clear the tower before time runs out.",
+            "Fais pivoter la tour avec les flèches. Associe deux cubes qui portent le même symbole et dont deux côtés adjacents sont libres. Enchaîne les paires pour multiplier tes points. Les horloges ajoutent du temps et les paires dorées transforment d’autres cubes en bonus. Vide la tour avant la fin du temps imparti.",
+            "Gira la torre con las flechas. Une cubos con el mismo símbolo y dos lados contiguos libres. Encadena parejas para multiplicar los puntos. Los relojes añaden tiempo y las parejas doradas convierten otros cubos en bonificaciones. Despeja la torre antes de que se agote el tiempo."),
+        [GameKind.WordGames] = new(
+            "Find eight different words of 3 to 8 letters. In Word Paths, trace neighboring letters in any direction, including diagonals. In Word Twister, use the rack in any order. Use each tile only once per word. In Crosswords, select a clue and fill in the answer. Accents are optional.",
+            "Trouve huit mots différents de 3 à 8 lettres. Dans Mots reliés, relie des lettres voisines dans toutes les directions, même en diagonale. Dans Anagrammes, utilise les lettres dans l’ordre de ton choix. Chaque lettre ne sert qu’une fois par mot. Dans Mots croisés, choisis une définition et saisis la réponse. Les accents sont facultatifs.",
+            "Encuentra ocho palabras distintas de 3 a 8 letras. En Palabras enlazadas, une letras vecinas en cualquier dirección, incluso en diagonal. En Anagramas, usa las letras en cualquier orden. Usa cada ficha una sola vez por palabra. En Crucigramas, elige una pista y escribe la respuesta. Las tildes son opcionales."),
+        [GameKind.Minesweeper] = new(
+            "Reveal every safe square. Each number counts mines in the eight surrounding squares. Right-click or use flag mode to mark a suspected mine. Click a number again to open its neighbors once you have placed the matching number of flags. A wrong flag can expose a mine.",
+            "Découvre toutes les cases sans mine. Chaque chiffre indique le nombre de mines dans les huit cases voisines. Un clic droit ou le mode drapeau permet de signaler une mine. Clique à nouveau sur un chiffre quand tu as placé le bon nombre de drapeaux pour ouvrir les cases voisines. Un drapeau mal placé peut faire exploser une mine.",
+            "Descubre todas las casillas sin minas. Cada número indica cuántas minas hay en las ocho casillas vecinas. Usa el botón derecho o el modo bandera para marcar una posible mina. Cuando hayas colocado tantas banderas como indica el número, púlsalo para abrir las casillas vecinas. Una bandera mal colocada puede destapar una mina."),
         [GameKind.Klondike] = new(
             "Build each suit from ace to king on the four foundations. Stack cards in descending order, alternating red and black. Only a king can fill an empty column. Draw from the stock when you need more cards. Vegas allows one pass with draw 1 and three passes with draw 3.",
             "Sur les quatre bases, monte chaque couleur de l’as au roi. Dans les colonnes, empile les cartes dans l’ordre décroissant en alternant rouge et noir. Seul un roi peut ouvrir une colonne vide. Pioche pour découvrir de nouvelles cartes. En mode Vegas, tu as droit à un passage avec le tirage d’une carte et à trois passages avec le tirage de trois cartes.",
@@ -217,6 +244,11 @@ public sealed class Words
     ];
     private static readonly Dictionary<GameKind, Translation[]> Modes = new()
     {
+        [GameKind.WordGames] = [new("Word Paths", "Mots reliés", "Palabras enlazadas"),
+            new("Word Twister", "Anagrammes", "Anagramas"), new("Crosswords", "Mots croisés", "Crucigramas")],
+        [GameKind.Minesweeper] = [new("Easy · 9 × 9", "Facile · 9 × 9", "Fácil · 9 × 9"),
+            new("Medium · 16 × 16", "Moyen · 16 × 16", "Medio · 16 × 16"),
+            new("Hard · 30 × 16", "Difficile · 30 × 16", "Difícil · 30 × 16")],
         [GameKind.Klondike] = [new("Draw 1", "Tirage d’une carte", "Robar 1 carta"),
             new("Draw 3", "Tirage de 3 cartes", "Robar 3 cartas"),
             new("Vegas · Draw 1", "Vegas · 1 carte", "Vegas · 1 carta"),
