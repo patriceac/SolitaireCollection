@@ -6,12 +6,12 @@ Version 1.1.0 adds **Gem Drop**, **Mahjong 3D**, **Ultimate Word Games** and **M
 
 ## Download for Windows
 
-The [latest public release](https://github.com/patriceac/SolitaireCollection/releases/latest) offers two downloads for **64-bit Windows**. Both include the .NET runtime. For the 15-game collection, [build version 1.1.0 from source](#build-on-windows).
+Choose one download for **64-bit Windows**. Both include all 15 games and the .NET runtime.
 
-- **[Download the installer (v1.0.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.0.1/SolitaireCollection-1.0.1-x64-Setup.exe)** to add Solitaire Collection to your Start menu.
-- **[Download the portable app](https://github.com/patriceac/SolitaireCollection/releases/latest/download/SolitaireCollection.exe)** to play without installing.
+- **[Download the installer (v1.1.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.0/SolitaireCollection-1.1.0-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
+- **[Download the portable app (v1.1.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.0/SolitaireCollection.exe)** to play without installing.
 
-Windows may show an unknown publisher warning because the files are self-signed. The [latest release](https://github.com/patriceac/SolitaireCollection/releases/latest) includes SHA-256 checksums for both downloads.
+Both files are self-signed and timestamped by DigiCert. Windows may show an unknown publisher warning. See the [latest release](https://github.com/patriceac/SolitaireCollection/releases/latest) for release notes and SHA-256 checksums.
 
 ## Screenshots
 
