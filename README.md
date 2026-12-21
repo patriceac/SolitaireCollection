@@ -8,8 +8,8 @@ Ultimate Word Games includes Word Paths, Word Twister and Crosswords, with offli
 
 Choose one download for **64-bit Windows**. Both include all 15 games and the .NET runtime.
 
-- **[Download the installer (v1.1.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.1/SolitaireCollection-1.1.1-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
-- **[Download the portable app (v1.1.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.1/SolitaireCollection.exe)** to play without installing.
+- **[Download the installer (v1.1.2)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.2/SolitaireCollection-1.1.2-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
+- **[Download the portable app (v1.1.2)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.2/SolitaireCollection.exe)** to play without installing.
 
 Both files are self-signed and timestamped by DigiCert. Windows may show an unknown publisher warning. See the [latest release](https://github.com/patriceac/SolitaireCollection/releases/latest) for release notes and SHA-256 checksums.
 

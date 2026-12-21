@@ -27,7 +27,7 @@ public enum Label
     Sound, Animation, FullScreen, ExitFullScreen, SaveError, ShuffleHint, EmptyColumn,
     Deal, Pass, Target, Lines, Matches, Misses, Pieces, Cards, Remaining, Recycle, StockEmpty,
     ShowSolution, FinishHint, ChooseGame, NoStats, ResumePrompt, NewBest, Version,
-    ClassicSolitaire, New, Swap, Reserve, WonToday, Practice, NoHint,
+    ClassicSolitaire, Swap, Reserve, WonToday, Practice, NoHint,
     MinesRemaining, FlagMode, MineHit, TimeUp, InProgress, FindWords
 }
 
@@ -142,7 +142,6 @@ public sealed class Words
         [Label.NewBest] = new("New record!", "Nouveau record !", "¡Nuevo récord!"),
         [Label.Version] = new("Version", "Version", "Versión"),
         [Label.ClassicSolitaire] = new("Classic Solitaire", "Solitaire classique", "Solitario clásico"),
-        [Label.New] = new("NEW", "NOUVEAU", "NUEVO"),
         [Label.Swap] = new("Swap", "Échanger", "Cambiar"),
         [Label.Reserve] = new("Bonus jewels", "Joyaux bonus", "Joyas de reserva"),
         [Label.WonToday] = new("Today’s challenge complete", "Défi du jour réussi", "Desafío de hoy completado"),

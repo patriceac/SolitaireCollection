@@ -136,11 +136,6 @@ internal sealed partial class MainWindow
                     canvas.Put(Fit(caption, width - 10, h - 9), 5, 3);
                 }
             }
-            if (kind == GameKind.Jigsaw)
-            {
-                canvas.Put(Box(Ink("#B60024"), 110, 31), 100, 54);
-                canvas.Put(Fit(Text(words[Label.New], 23, bold: true), 107, 30), 101, 54);
-            }
         }
         var button = Button(words.Title(kind), () => Choose(kind), canvas, height, width);
         // Keep the text masks opaque when a modal window disables the menu.
