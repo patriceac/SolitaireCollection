@@ -2,7 +2,7 @@ namespace SolitaireCollection.Core;
 
 public sealed class Minesweeper : IRound
 {
-    public const int Flag = 1;
+    public const int Flag = 1, Classic = 3;
     public int Width { get; }
     public int Height { get; }
     public int MineCount { get; }
@@ -21,7 +21,7 @@ public sealed class Minesweeper : IRound
         this.seed = seed;
         (Width, Height, MineCount) = option switch
         {
-            0 => (9, 9, 10), 1 => (16, 16, 40), 2 => (30, 16, 99),
+            0 => (9, 9, 10), 1 => (16, 16, 40), 2 => (30, 16, 99), Classic => (8, 8, 9),
             _ => throw new ArgumentOutOfRangeException(nameof(option))
         };
         open = new bool[Width * Height];

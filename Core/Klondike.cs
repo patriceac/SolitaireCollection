@@ -51,8 +51,8 @@ public sealed class Klondike : IRound
         var card = source[index];
         var target = piles[to];
         if (to >= Foundation)
-            return index == source.Count - 1 && to == Foundation + (int)card.Suit &&
-                card.Rank == target.Count + 1;
+            return (from < Foundation || from == Waste) && index == source.Count - 1 &&
+                card.Rank == target.Count + 1 && (target.Count == 0 || target[^1].Suit == card.Suit);
         return target.Count == 0 ? card.Rank == 13 :
             target[^1].IsRed != card.IsRed && target[^1].Rank == card.Rank + 1;
     }
@@ -92,11 +92,27 @@ public sealed class Klondike : IRound
         return true;
     }
 
+    // The first ace played into a pile chooses its suit. Existing deals keep the
+    // foundation order recorded in their move history.
+    private int Home(Suit suit)
+    {
+        int empty = -1;
+        for (int i = Foundation; i < Waste; i++)
+        {
+            if (piles[i].Count == 0)
+            {
+                if (empty < 0) empty = i;
+            }
+            else if (piles[i][^1].Suit == suit) return i;
+        }
+        return empty;
+    }
+
     public Play? ToFoundation(int from)
     {
         if (from != Waste && (from < 0 || from >= Foundation) || piles[from].Count == 0) return null;
         var pile = piles[from];
-        var up = new Play(from, Foundation + (int)pile[^1].Suit, pile.Count - 1);
+        var up = new Play(from, Home(pile[^1].Suit), pile.Count - 1);
         return CanPlay(up) ? up : null;
     }
 
@@ -124,7 +140,7 @@ public sealed class Klondike : IRound
     {
         bool Fits(Card c)
         {
-            if (c.Rank == piles[Foundation + (int)c.Suit].Count + 1) return true;
+            if (c.Rank == piles[Home(c.Suit)].Count + 1) return true;
             for (int i = 0; i < Foundation; i++)
                 if (piles[i].Count == 0 ? c.Rank == 13 :
                     piles[i][^1].Rank == c.Rank + 1 && piles[i][^1].IsRed != c.IsRed) return true;
@@ -161,7 +177,7 @@ public sealed class Klondike : IRound
             {
                 // Splitting a run is useful if the underlying card can go straight home.
                 var below = piles[m.From][m.Index - 1];
-                value = below.Rank == piles[Foundation + (int)below.Suit].Count + 1 ? 60 : 0;
+                value = below.Rank == piles[Home(below.Suit)].Count + 1 ? 60 : 0;
             }
             if (value > highest) (best, highest) = (m, value);
         }

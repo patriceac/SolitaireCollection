@@ -9,11 +9,11 @@ namespace SolitaireCollection.Desktop;
 
 internal static class CardArt
 {
-    public const double Aspect = .70, Radius = .058;
+    public const double Aspect = .75, Radius = .058;
     private const double H = 100 / Aspect, R = Radius * 100;
     private const string Symbols = "♣♦♥♠";
     private static readonly Rect Paper = new(0, 0, 100, H);
-    private static readonly Brush Red = Ink(0xffcd1837), Black = Ink(0xff101728);
+    private static readonly Brush Red = Ink(0xffdc091d), Black = Ink(0xff111115);
     private static readonly Geometry[] Suits =
     [
         Geometry.Parse("M50,0 C68,0 79,22 65,38 C84,28 99,43 99,58 C99,80 69,89 55,67 C55,80 61,91 72,98 L28,98 C39,91 45,80 45,67 C31,89 1,80 1,58 C1,43 16,28 35,38 C21,22 32,0 50,0Z"),
@@ -77,7 +77,7 @@ internal static class CardArt
     public static void Slot(DrawingContext dc, Rect rect, string label = "", bool highlighted = false)
     {
         Begin(dc, rect);
-        dc.DrawRoundedRectangle(Ink(0x35001742), new Pen(Ink(0x7cc6e6ff), 1.15), Paper, R, R);
+        dc.DrawRoundedRectangle(Ink(0x1900141e), new Pen(Ink(0x69edfff8), 2.4), Paper, R, R);
         var ink = Ink(0x78dfedff);
         int index = label.Length == 1 ? Symbols.IndexOf(label[0]) : -1;
         if (index >= 0)
@@ -110,7 +110,7 @@ internal static class CardArt
     {
         if (!Letters.TryGetValue(text, out var shape))
         {
-            var font = new Typeface(new FontFamily("Cambria"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+            var font = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
             var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, 100, Brushes.Black, 1);
             Letters[text] = shape = formatted.BuildGeometry(new Point());
             shape.Freeze();
@@ -147,7 +147,7 @@ internal static class CardArt
         if (card.Rank >= 11) return;
 
         int n = card.Rank;
-        double size = n == 1 ? 46 : n <= 3 ? 26 : n <= 8 ? 22.5 : 20.5;
+        double size = n == 1 ? 46 : n <= 3 ? 20 : n <= 8 ? 21 : 19;
         void Mark(double x, double y) => Pip(dc, card.Suit, ink, x, y, size, y > H / 2);
         void Pair(double y) { Mark(32, y); Mark(68, y); }
         if (n is 2 or 3) { Mark(50, 26); Mark(50, H - 26); }

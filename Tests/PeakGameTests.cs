@@ -13,6 +13,14 @@ internal static class PeakGameTests
             !two.TryPlay(new(Pyramid.Waste, Pyramid.PreviousWaste)) || two.WasteCard != null)
             throw new Exception("A pair of waste cards should clear together.");
 
+        var session = new Session(GameKind.Pyramid, seed: 6);
+        var table = (Pyramid)session.Round;
+        var first = table.StockCard;
+        if (first == null || !session.TryPlay(new(Pyramid.Stock)) || first != table.WasteCard ||
+            !session.TryPlay(new(Pyramid.StockFace, Pyramid.Waste)) || table.StockCount != 22 ||
+            table.WasteCard != null || !session.Undo() || !Session.Restore(session.Save()).Redo())
+            throw new Exception("The exposed stock must pair with the waste and survive undo and replay.");
+
         var passes = new Pyramid(0);
         for (int i = 0; i < 3 * 24 + 2; i++)
             if (!passes.TryPlay(new(Pyramid.Stock))) throw new Exception("Stock ran out early.");

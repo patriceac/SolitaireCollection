@@ -4,13 +4,14 @@ namespace SolitaireCollection.Core;
 
 public sealed class Blocks : IRound
 {
-    public const int Size = 9, PowerCost = 5;
+    public const int Classic = 3, PowerCost = 5;
+    public int Size { get; }
 
     // Cells are offsets from the bounding box's top-left corner, using the board stride.
-    public sealed record Piece(int Color, IReadOnlyList<int> Cells, int GemIndex)
+    public sealed record Piece(int Color, IReadOnlyList<int> Cells, int GemIndex, int Stride)
     {
-        public int Width => Cells.Max(i => i % Size) + 1;
-        public int Height => Cells[^1] / Size + 1;
+        public int Width => Cells.Max(i => i % Stride) + 1;
+        public int Height => Cells[^1] / Stride + 1;
     }
 
     private static readonly int[][] Shapes =
@@ -21,8 +22,8 @@ public sealed class Blocks : IRound
         [0,1,2,9,10,11], [0,1,9,10,18,19], [0,1,2,9,10,11,18,19,20]
     ];
 
-    private readonly int[] grid = new int[Size * Size];
-    private readonly bool[] gems = new bool[Size * Size];
+    private readonly int[] grid;
+    private readonly bool[] gems;
     private readonly Piece?[] rack = new Piece?[3];
     private readonly Random random;
     private readonly int shapeCount;
@@ -31,6 +32,9 @@ public sealed class Blocks : IRound
     public IReadOnlyList<int> Grid { get; }
     public IReadOnlyList<bool> Gems { get; }
     public Piece? Slot(int slot) => slot is >= 0 and < 3 ? rack[slot] : null;
+    public Piece? Next { get; private set; }
+    public int Collected { get; private set; }
+    public int GemGoal { get; }
     public int Power { get; private set; }
     public int Lines { get; private set; }
     public int Streak { get; private set; }
@@ -39,34 +43,46 @@ public sealed class Blocks : IRound
     public bool CanGravity => Power >= PowerCost &&
         Enumerable.Range(Size, grid.Length - Size).Any(i => grid[i] == 0 && grid[i - Size] > 0);
     public int LineGoal { get; init; }
-    public bool IsWon => LineGoal > 0 && Lines >= LineGoal;
+    public bool IsWon => GemGoal > 0 ? Collected >= GemGoal : LineGoal > 0 && Lines >= LineGoal;
     public bool IsLost => !IsWon && !LegalMoves().Any();
 
     public Blocks(int seed, int option = 0)
     {
-        if (option is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(option));
+        if (option is < 0 or > Classic) throw new ArgumentOutOfRangeException(nameof(option));
         random = new(seed);
+        Size = option == Classic ? 10 : 9;
+        grid = new int[Size * Size];
+        gems = new bool[grid.Length];
         shapeCount = option == 0 ? 18 : option == 1 ? 21 : Shapes.Length;
-        if (option > 0)
+        if (option is 1 or 2)
             foreach (int i in new[] { 20, 24, 56, 60 }) grid[i] = -1 - option;
         if (option == 2)
             foreach (int i in new[] { 13, 37, 43, 67 }) grid[i] = -3;
         Grid = Array.AsReadOnly(grid);
         Gems = Array.AsReadOnly(gems);
         Refill();
+        if (option == Classic)
+        {
+            GemGoal = 10;
+            Next = Draw(random.Next(3) != 0);
+        }
     }
 
     private void Refill()
     {
         int plain = random.Next(rack.Length);
-        for (int i = 0; i < rack.Length; i++)
-        {
-            var shape = Shapes[random.Next(shapeCount)];
-            rack[i] = new(random.Next(1, 7), Array.AsReadOnly(shape), i == plain ? -1 : random.Next(shape.Length));
-        }
+        for (int i = 0; i < rack.Length; i++) rack[i] = Draw(i != plain);
     }
 
-    private static bool Fits(int[] board, Piece piece, int cell)
+    private Piece Draw(bool gem)
+    {
+        var shape = Shapes[random.Next(shapeCount)];
+        // The shape catalogue uses nine cells per row, regardless of board size.
+        if (Size != 9) shape = Array.ConvertAll(shape, i => i / 9 * Size + i % 9);
+        return new(random.Next(1, 7), Array.AsReadOnly(shape), gem ? random.Next(shape.Length) : -1, Size);
+    }
+
+    private bool Fits(int[] board, Piece piece, int cell)
     {
         if (cell < 0 || cell >= board.Length) return false;
         foreach (int offset in piece.Cells)
@@ -88,7 +104,7 @@ public sealed class Blocks : IRound
         if (CanGravity) yield return new(-1);
     }
 
-    private static void Drop(int[] board, bool[] jewels)
+    private void Drop(int[] board, bool[] jewels)
     {
         for (int col = 0; col < Size; col++)
         {
@@ -150,10 +166,12 @@ public sealed class Blocks : IRound
         if (Slot(action.From) is Piece piece)
         {
             Score += piece.Cells.Count;
-            rack[action.From] = null;
-            if (rack.All(p => p == null)) Refill();
+            rack[action.From] = Next;
+            if (Next != null) Next = Draw(random.Next(3) != 0);
+            else if (rack.All(p => p == null)) Refill();
         }
         else Power -= PowerCost;
+        Collected += collected;
         Power = Math.Min(PowerCost, Power + collected);
         LastClear = lines;
         Lines += lines;

@@ -32,11 +32,14 @@ internal static class LogicGameTests
                     if (!board.TryPlay(Mahjong.Shuffle) || !before.SequenceEqual(Faces()))
                         throw new Exception("Shuffle changed the remaining Mahjong faces.");
                 }
+                var open = board.Tiles.Where(t => board.IsFree(t.Id)).ToArray();
+                if (board.Matches != open.Sum(a => open.Count(b => a.Id < b.Id && board.CanPair(a.Id, b.Id))))
+                    throw new Exception("Mahjong must count each playable pair once.");
                 if (board.Hint() is not Play pair || pair == Mahjong.Shuffle ||
                     !board.TryPlay(pair) || board.TryPlay(pair))
                     throw new Exception("Mahjong must have a playable route of distinct pairs.");
             }
-            if (!board.IsWon || board.Hint() != null) throw new Exception("Mahjong completion failed.");
+            if (!board.IsWon || board.Matches != 0 || board.Hint() != null) throw new Exception("Mahjong completion failed.");
         }
     }
 }

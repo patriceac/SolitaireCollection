@@ -32,6 +32,58 @@ internal static class Art
 
     public static ImageSource ClassicSpade => Load("ClassicSpade");
 
+    public static Brush Table(GameKind kind)
+    {
+        if (kind <= GameKind.TriPeaks) return Felt;
+        if (kind == GameKind.Jigsaw) return Linen;
+        if (kind == GameKind.Minesweeper) return Slate;
+        var (sheet, col, row) = kind switch
+        {
+            GameKind.Mahjong => ("Scenery", 0, 0),
+            GameKind.Bubble => ("Scenery", 1, 0),
+            GameKind.Jewel => ("Scenery", 0, 1),
+            GameKind.GravityBlocks => ("Scenery", 1, 1),
+            GameKind.GemDrop => ("Tables", 0, 0),
+            GameKind.Mahjong3D => ("Tables", 1, 0),
+            GameKind.WordGames => ("Tables", 0, 1),
+            GameKind.Sudoku => ("Tables", 1, 1),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+        var image = Load(sheet);
+        int w = image.PixelWidth / 2, h = image.PixelHeight / 2;
+        var brush = new ImageBrush(Sprite(sheet, col * w + 4, row * h + 4, w - 8, h - 8))
+            { Stretch = Stretch.UniformToFill };
+        brush.Freeze();
+        return brush;
+    }
+
+    // Tile the grain at display resolution so it stays sharp even on large screens.
+    private static readonly Brush Felt = Grain(22, 127, 88, 23);
+    private static readonly Brush Linen = Grain(232, 229, 221, 12);
+    private static readonly Brush Slate = Grain(38, 40, 54, 6);
+
+    private static ImageBrush Grain(byte red, byte green, byte blue, int contrast)
+    {
+        const int size = 256;
+        var noise = new Random(531);
+        var pixels = new byte[size * size * 3];
+        for (int i = 0; i < pixels.Length; i += 3)
+        {
+            int n = noise.Next(contrast) - noise.Next(contrast);
+            pixels[i] = (byte)(blue + n);
+            pixels[i + 1] = (byte)(green + n);
+            pixels[i + 2] = (byte)(red + n);
+        }
+        var brush = new ImageBrush(BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgr24,
+            null, pixels, size * 3))
+        {
+            TileMode = TileMode.Tile, Viewport = new Rect(0, 0, size, size),
+            ViewportUnits = BrushMappingMode.Absolute
+        };
+        brush.Freeze();
+        return brush;
+    }
+
     public static ImageSource Puzzle(int seed)
     {
         int id = seed & 3;
@@ -45,15 +97,4 @@ internal static class Art
         return Sprite("Courts", columns[x], rows[y], columns[x + 1] - columns[x], rows[y + 1] - rows[y]);
     }
 
-    public static ImageBrush Fabric()
-    {
-        var brush = new ImageBrush(Sprite("CollectionDesign", 815, 76, 222, 52))
-        {
-            TileMode = TileMode.FlipXY,
-            Viewport = new Rect(0, 0, 222, 52),
-            ViewportUnits = BrushMappingMode.Absolute
-        };
-        brush.Freeze();
-        return brush;
-    }
 }

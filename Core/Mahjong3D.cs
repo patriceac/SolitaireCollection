@@ -4,16 +4,28 @@ public readonly record struct MahjongCube(int Id, int X, int Y, int Z, int Face,
 
 public sealed class Mahjong3D : IRound
 {
+    public const int Classic = 3, ClassicClockBonus = 10;
     public const int Gold = 16, Clock = 17, ClockBonus = 12, ComboSeconds = 4;
     public static readonly Play Shuffle = new(-1);
+    private static readonly string[][] Towers =
+    [
+        ["00300", "01210", "32423", "01210", "00300"],
+        ["02420", "12021", "23432", "12021", "02420"],
+        ["30003", "22322", "03430", "22322", "30003"],
+        ["004400", "023320", "320023", "320023", "023320", "004400"],
+        ["410014", "232232", "032230", "032230", "232232", "410014"]
+    ];
+    private static readonly int[] ClassicFaces = [0, 1, 8, 10, 12, 3, 7, 2, 5];
     private readonly Random random;
-    private readonly MahjongCube[] cubes;
-    private readonly bool[] removed;
-    private readonly (int West, int East, int North, int South)[] neighbors;
+    private MahjongCube[] cubes = [];
+    private bool[] removed = [];
+    private (int West, int East, int North, int South)[] neighbors = [];
     private Play[] route = [];
     private int lastMatch = -1;
 
-    public IReadOnlyList<MahjongCube> Cubes { get; }
+    public IReadOnlyList<MahjongCube> Cubes { get; private set; } = [];
+    public int Level { get; private set; } = 1;
+    public int LevelCount { get; }
     public int Remaining { get; private set; }
     public int Multiplier { get; private set; } = 1;
     public int Score { get; private set; }
@@ -24,6 +36,13 @@ public sealed class Mahjong3D : IRound
     public Mahjong3D(int seed, int option = 0)
     {
         random = new(seed);
+        LevelCount = option == Classic ? Towers.Length : 1;
+        TimeLimitSeconds = option == Classic ? 210 : 120 + 30 * option;
+        StartLevel(option);
+    }
+
+    private void StartLevel(int option)
+    {
         bool towers = random.Next(2) == 1;
         // The digits give the height of each column of cubes, viewed from above.
         string[] map = option switch
@@ -34,6 +53,7 @@ public sealed class Mahjong3D : IRound
                           ["12221", "23432", "24442", "23432", "12221"],
             2 => towers ? ["432234", "321123", "212212", "212212", "321123", "432234"] :
                           ["122221", "233332", "234432", "234432", "233332", "122221"],
+            Classic => Towers[Level - 1],
             _ => throw new ArgumentOutOfRangeException(nameof(option))
         };
         var slots = new List<MahjongCube>();
@@ -50,9 +70,10 @@ public sealed class Mahjong3D : IRound
             ids.GetValueOrDefault((c.X + 1, c.Y, c.Z), -1),
             ids.GetValueOrDefault((c.X, c.Y - 1, c.Z), -1),
             ids.GetValueOrDefault((c.X, c.Y + 1, c.Z), -1))).ToArray();
-        TimeLimitSeconds = 120 + 30 * option;
-        int[] faces = Enumerable.Range(0, Remaining / 2 - option - 2).Select(i => i % (8 + 4 * option))
-            .Concat(Enumerable.Repeat(Clock, option + 1)).Append(Gold).ToArray();
+        int[] faces = option == Classic
+            ? Enumerable.Range(0, Remaining / 2 - 1).Select(i => ClassicFaces[i % (4 + Level)]).Append(Clock).ToArray()
+            : Enumerable.Range(0, Remaining / 2 - option - 2).Select(i => i % (8 + 4 * option))
+                .Concat(Enumerable.Repeat(Clock, option + 1)).Append(Gold).ToArray();
         Deal(faces);
     }
 
@@ -93,6 +114,8 @@ public sealed class Mahjong3D : IRound
     }
 
     public int ComboAt(long elapsedSeconds) => elapsedSeconds - lastMatch > ComboSeconds ? 1 : Multiplier;
+    public int ComboTicks(long seconds) =>
+        lastMatch < 0 || IsWon || IsLost ? 0 : (int)Math.Clamp(ComboSeconds + 1L - (seconds - lastMatch), 0, ComboSeconds + 1);
 
     public bool TryPlay(Play action)
     {
@@ -116,12 +139,17 @@ public sealed class Mahjong3D : IRound
         removed[a] = removed[b] = true;
         Remaining -= 2;
         Score += (50 + (cubes[a].Bonus ? 50 : 0) + (cubes[b].Bonus ? 50 : 0)) * Multiplier;
-        if (cubes[a].Face == Clock) TimeLimitSeconds += ClockBonus;
+        if (cubes[a].Face == Clock) TimeLimitSeconds += LevelCount > 1 ? ClassicClockBonus : ClockBonus;
         if (cubes[a].Face == Gold)
         {
             var live = cubes.Where(c => !removed[c.Id] && c.Face != Clock).ToArray();
             random.Shuffle(live);
             foreach (var cube in live.Take((live.Length + 2) / 3)) cubes[cube.Id] = cube with { Bonus = true };
+        }
+        if (Remaining == 0 && Level < LevelCount)
+        {
+            Level++;
+            StartLevel(Classic);
         }
         return true;
     }

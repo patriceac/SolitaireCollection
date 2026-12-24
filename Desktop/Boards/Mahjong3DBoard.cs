@@ -11,29 +11,33 @@ namespace SolitaireCollection.Desktop;
 internal sealed class Mahjong3DBoard : Board
 {
     private Mahjong3D Game => (Mahjong3D)Round;
-    private static readonly Point LeftArrow = new(180, 346), RightArrow = new(1428, 346);
+    private bool Classic => Session.Option == Mahjong3D.Classic;
+    private static readonly Point LeftArrow = new(256, 634), RightArrow = new(1344, 634);
     private static readonly Rect ShuffleButton = new(650, 337, 300, 86);
     private static readonly Rect FaceBox = new(-49, -49, 98, 98);
-    private static readonly DrawingGroup[] Symbols = Enumerable.Range(0, 18).Select(MakeSymbol).ToArray();
-    private static readonly Brush[] Tops = [Blend("#FFFFFF", "#E5D6C7"), Blend("#FFFAC0", "#FFD130"),
+    private const int Ten = 18;
+    private static readonly DrawingGroup[] Symbols = Enumerable.Range(0, Ten + 1).Select(MakeSymbol).ToArray();
+    private static readonly Brush[] Tops = [Blend("#FFFFFF", "#E9F0FB"), Blend("#FFFAC0", "#FFD130"),
         Blend("#FEFFFF", "#A9D7FF"), Blend("#F2FFF8", "#86FFC3")];
-    private static readonly Brush[] Lefts = [Blend("#FDF6F0", "#C7AD96"), Blend("#FFF280", "#E59609"),
+    private static readonly Brush[] Lefts = [Blend("#FFFFFF", "#CBD7EA"), Blend("#FFF280", "#E59609"),
         Blend("#EEF9FF", "#80AFE4"), Blend("#ECFFF5", "#89F7B9")];
-    private static readonly Brush[] Rights = [Blend("#F6EEE6", "#B59E88"), Blend("#FFE354", "#AD6505"),
+    private static readonly Brush[] Rights = [Blend("#F3F8FF", "#B2C2DC"), Blend("#FFE354", "#AD6505"),
         Blend("#C7E4FF", "#7190B9"), Blend("#D6FFE5", "#6DDFA2")];
     private static readonly Brush Shadow = new RadialGradientBrush(UI.ColorOf("#BC00102C"), UI.ColorOf("#0000102C"));
     private static readonly Brush CubeShade = UI.Ink("#690D1530");
-    private static readonly Brush ArrowFill = Blend("#1A63AE", "#002557");
+    private static readonly Brush ArrowFill = Blend("#BB72FC", "#4A1480");
     private static readonly Pen Bevel = new(UI.Ink("#97FFFFFF"), 1.8);
     private static readonly Pen Edge = new(UI.Ink("#76614738"), 1.65);
-    private static readonly Pen ArrowEdge = new(UI.Ink("#69C1F8"), 2.8);
+    private static readonly Pen ArrowEdge = new(UI.Ink("#E7CBFF"), 2.8);
     private static readonly Pen TurnPen = new(Brushes.White, 6.5)
         { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
     private static readonly Geometry Arrow = Geometry.Parse("M -9,24 L 2,24 C 34,24 34,-20 3,-20 L -13,-20");
     private static readonly Geometry PointHead = Geometry.Parse("M-26,-20 L-8,-32 L-8,-8 Z");
     private static readonly Brush Mint = UI.Ink("#42FFAA"), Amber = UI.Ink("#FFE15F");
-    private static readonly Brush Ivory = UI.Ink("#DCC8B5");
-    private readonly Dictionary<(int, int, int), int> positions;
+    private static readonly Brush Ivory = UI.Ink("#CEDBED");
+    private Dictionary<(int, int, int), int> positions = [];
+    private int shownLevel, shownTicks;
+    private readonly DispatcherTimer comboTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly List<(int Id, Point Center)> order = [];
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly Stopwatch motion = new();
@@ -47,7 +51,12 @@ internal sealed class Mahjong3DBoard : Board
 
     public Mahjong3DBoard(Session session, Words words) : base(session, words)
     {
-        positions = Game.Cubes.ToDictionary(c => (c.X, c.Y, c.Z), c => c.Id);
+        comboTimer.Tick += (_, _) =>
+        {
+            int ticks = Game.ComboTicks(Session.Seconds);
+            if (ticks == 0) comboTimer.Stop();
+            if (ticks != shownTicks) Animate();
+        };
         timer.Tick += (_, _) =>
         {
             double t = Math.Min(1, motion.Elapsed.TotalMilliseconds / 280);
@@ -58,6 +67,7 @@ internal sealed class Mahjong3DBoard : Board
     }
 
     public override string Status => Stuck ? Words[Label.ShuffleHint] :
+        Classic ? $"{Words[Label.Level]} {Game.Level} / {Game.LevelCount}   ·   {Words[Label.Remaining]} {Game.Remaining}" :
         new Translation("Matching Pairs", "Paires de cubes", "Parejas de cubos").In(Words.Active) +
         (Game.ComboAt(Session.Seconds) is int combo and > 1 ? $"   ×{combo}" : "");
 
@@ -68,6 +78,12 @@ internal sealed class Mahjong3DBoard : Board
     // use its projected outline and the same back-to-front order at every angle.
     public override void Draw(DrawingContext dc)
     {
+        if (shownLevel != Game.Level)
+        {
+            shownLevel = Game.Level;
+            positions = Game.Cubes.ToDictionary(c => (c.X, c.Y, c.Z), c => c.Id);
+        }
+        if (Classic) DrawCombo(dc);
         double cos = Math.Cos(angle), sin = Math.Sin(angle);
         double rise = Math.Sqrt(1 - tilt * tilt), mid = (Game.Cubes.Max(c => c.X)) / 2.0;
         Vector x = new(cos, tilt * sin), y = new(-sin, tilt * cos), z = new(0, rise);
@@ -75,8 +91,8 @@ internal sealed class Mahjong3DBoard : Board
         double radius = (Math.Abs(cos) + Math.Abs(sin)) * .5;
         double top = Game.Cubes.Min(c => Center(c).Y) - radius * tilt - rise * .5;
         double bottom = Game.Cubes.Max(c => Center(c).Y) + radius * tilt + rise * .5;
-        double scale = Math.Min(896 / ((2 * mid + 1) * Math.Sqrt(2)), 694 / (bottom - top));
-        Point origin = new(800, 374 - scale * (top + bottom) / 2);
+        double scale = Math.Min(896 / ((2 * mid + 1) * Math.Sqrt(2)), (Classic ? 650 : 694) / (bottom - top));
+        Point origin = new(800, (Classic ? 400 : 374) - scale * (top + bottom) / 2);
         Vector left = x * (sin < 0 ? -scale : scale), right = y * (cos < 0 ? -scale : scale);
         if (left.X > right.X) (left, right) = (right, left);
         Vector vertical = z * scale;
@@ -99,7 +115,8 @@ internal sealed class Mahjong3DBoard : Board
                 Suggested(it.Id) && (it.Center - center).Length < scale * 1.7);
             if (veil) dc.PushOpacity(.16);
             bool active = selected == cube.Id || hover == cube.Id && Game.IsFree(cube.Id);
-            int material = active ? 3 : cube.Bonus || cube.Face == Mahjong3D.Gold ? 1 :
+            int symbol = Classic && cube.Face == Mahjong3D.Clock ? Ten : cube.Face;
+            int material = active ? 3 : cube.Bonus || cube.Face == Mahjong3D.Gold || symbol == Ten ? 1 :
                 cube.Face == Mahjong3D.Clock ? 2 : 0;
             dc.PushTransform(new TranslateTransform(0, scale * .045));
             dc.DrawGeometry(CubeShade, null, outline);
@@ -109,9 +126,9 @@ internal sealed class Mahjong3DBoard : Board
                 (cube.X + dx, cube.Y + dy, cube.Z), -1));
             bool roof = marked || tilt > .65 || cube.Face >= Mahjong3D.Gold || Covered(sin < 0 ? -1 : 1, 0) &&
                 Covered(0, cos < 0 ? -1 : 1);
-            Face(dc, -vertical * .5, right, left, Tops[material], roof ? cube.Face : -1);
-            Face(dc, left * .5, right, vertical, Lefts[material], cube.Face);
-            Face(dc, right * .5, -left, vertical, Rights[material], cube.Face);
+            Face(dc, -vertical * .5, right, left, Tops[material], roof ? symbol : -1);
+            Face(dc, left * .5, right, vertical, Lefts[material], symbol);
+            Face(dc, right * .5, -left, vertical, Rights[material], symbol);
             if (active || marked)
             {
                 var tint = marked ? Amber : Mint;
@@ -135,6 +152,19 @@ internal sealed class Mahjong3DBoard : Board
                 FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 31, Brushes.White, 1);
             dc.DrawText(title, new Point(800 - title.Width / 2, 380 - title.Height / 2));
         }
+    }
+
+    private void DrawCombo(DrawingContext dc)
+    {
+        shownTicks = Game.ComboTicks(Session.Seconds);
+        if (shownTicks > 0) comboTimer.Start();
+        dc.DrawRoundedRectangle(UI.Ink("#DA291540"), ArrowEdge, new Rect(642, 6, 316, 52), 26, 26);
+        var amount = new FormattedText($"×{Game.ComboAt(Session.Seconds)}", System.Globalization.CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, new Typeface("Segoe UI Bold"), 30, Brushes.White, 1);
+        dc.DrawText(amount, new Point(663, 31 - amount.Height / 2));
+        for (int i = 0; i <= Mahjong3D.ComboSeconds; i++)
+            dc.DrawRoundedRectangle(i < shownTicks ? Amber : UI.Ink("#72528E"), null,
+                new Rect(720 + 44 * i, 21, 39, 22), 6, 6);
     }
 
     private static void Face(DrawingContext dc, Vector center, Vector u, Vector v, Brush material, int symbol)
@@ -178,6 +208,16 @@ internal sealed class Mahjong3DBoard : Board
 
     private static DrawingGroup MakeSymbol(int face)
     {
+        if (face == Ten)
+        {
+            var number = new FormattedText("10", System.Globalization.CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, new Typeface("Segoe UI Bold"), 63, UI.Ink("#783606"), 1);
+            var time = new DrawingGroup();
+            using (var dc = time.Open())
+                dc.DrawText(number, new Point(-number.Width / 2, -number.Height / 2 - 2));
+            time.Freeze();
+            return time;
+        }
         // Each identity has a distinct silhouette as well as a distinct color.
         var (light, dark, path) = face switch
         {
@@ -193,7 +233,7 @@ internal sealed class Mahjong3DBoard : Board
             9 => ("#AB71E1", "#55119E", "M-34,-21 L-15,-6 0,-31 15,-6 34,-21 27,23 -27,23Z"),
             10 => ("#3FACE5", "#094294", "M0,-34 L34,27 -34,27Z M0,-8 L-10,13 10,13Z"),
             11 => ("#67DAD1", "#034C3F", "M-6,-30 L30,-23 28,-8 4,-13 4,16 A17,13 0 1 1 -6,4Z"),
-            12 => ("#FF9679", "#983C13", "M0,-32 L31,-15 31,15 0,32 -31,15 -31,-15Z M0,-15 L-14,-7 -14,7 0,15 14,7 14,-7Z"),
+            12 => ("#FFCE45", "#C34D0B", "M0,-33 A33,33 0 1 1 0,33 A33,33 0 1 1 0,-33Z M0,-18 A18,18 0 1 1 0,18 A18,18 0 1 1 0,-18Z"),
             13 => ("#D65E65", "#751629", "M-32,-27 Q-13,-29 0,-8 Q13,-29 32,-27 Q39,-6 17,3 Q31,7 25,24 Q12,34 0,10 Q-12,34 -25,24 Q-31,7 -17,3 Q-39,-6 -32,-27Z"),
             14 => ("#62B445", "#086443", "M-12,-32 L12,-32 12,-12 32,-12 32,12 12,12 12,32 -12,32 -12,12 -32,12 -32,-12 -12,-12Z"),
             15 => ("#9484FD", "#401C98", "M-32,26 L-32,-26 0,-9 32,-26 32,26 0,10Z"),
@@ -231,15 +271,23 @@ internal sealed class Mahjong3DBoard : Board
 
     private int Hit(Point p)
     {
-        int front = -1;
+        if (shownLevel != Game.Level) return -1;
+        int front = -1, suggested = -1;
+        double nearest = double.MaxValue;
         for (int i = order.Count - 1; i >= 0; i--)
         {
             var (id, center) = order[i];
             if (Game.IsRemoved(id) || !outline.FillContains(new Point(p.X - center.X, p.Y - center.Y))) continue;
-            if (Hint == null || Suggested(id)) return id;
+            if (Hint == null) return id;
+            // Adjacent hinted cubes can overlap at their projected centers.
+            if (Suggested(id) && (p - center).LengthSquared < nearest)
+            {
+                nearest = (p - center).LengthSquared;
+                suggested = id;
+            }
             if (front < 0) front = id;
         }
-        return front;
+        return suggested >= 0 ? suggested : front;
     }
 
     private void Rotate(int direction)
@@ -325,6 +373,7 @@ internal sealed class Mahjong3DBoard : Board
     public override void Cancel()
     {
         timer.Stop();
+        comboTimer.Stop();
         down = dragging = false;
         selected = hover = pressed = -1;
     }

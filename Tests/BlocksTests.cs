@@ -21,5 +21,17 @@ internal static class BlocksTests
             !game.TryPlay(new(-1)) || game.Lines != 3 || game.Power != 1 ||
             game.Hint() is not Play hint || !game.CanPlay(hint))
             throw new Exception("Gravity should spend a full charge and earn a gem from the new line.");
+
+        var classic = new Blocks(7, Blocks.Classic);
+        bool usedGravity = false;
+        for (int i = 0; i < 50 && classic.Hint() is Play move; i++)
+        {
+            if (classic.CanGravity && !usedGravity) { move = new(-1); usedGravity = true; }
+            var next = classic.Next;
+            if (next == null || !classic.TryPlay(move) || (move.From >= 0 && classic.Slot(move.From) != next))
+                throw new Exception("Classic should immediately refill the played slot from the preview.");
+        }
+        if (classic.Grid.Count != 100 || !usedGravity || !classic.IsWon || classic.Collected < 10)
+            throw new Exception("Classic should count all collected gems even after spending gravity.");
     }
 }

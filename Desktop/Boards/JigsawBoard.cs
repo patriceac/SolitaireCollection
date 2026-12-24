@@ -1,21 +1,19 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using SolitaireCollection.Core;
 
 namespace SolitaireCollection.Desktop;
 
 internal sealed class JigsawBoard : Board
 {
-    private static readonly Brush Recess = new SolidColorBrush(Color.FromRgb(7, 34, 73));
-    private static readonly Brush Depth = new SolidColorBrush(Color.FromRgb(21, 48, 77));
-    private static readonly Brush Shadow = new SolidColorBrush(Color.FromArgb(110, 0, 7, 26));
-    private static readonly Brush Guide = new SolidColorBrush(Color.FromArgb(78, 93, 255, 190));
-    private static readonly Pen Rim = new(new SolidColorBrush(Color.FromRgb(137, 199, 245)), 2);
+    private static readonly Brush Recess = UI.Ink("#1DFFF9E7"), Depth = UI.Ink("#77685B"),
+        Shadow = UI.Ink("#53271E13"), Guide = UI.Ink("#6300C395");
+    private static readonly Pen Rim = new(UI.Ink("#BB9B59"), 2.5);
     private static readonly Pen Seam = new(new SolidColorBrush(Color.FromArgb(118, 3, 17, 40)), 1.1);
     private static readonly Pen Shine = new(new SolidColorBrush(Color.FromArgb(129, 255, 255, 255)), 1.5);
-    private static readonly Pen Grid = new(new SolidColorBrush(Color.FromArgb(30, 205, 235, 255)), 1);
-    private static readonly Pen Accent = new(new SolidColorBrush(Color.FromRgb(101, 255, 188)), 3);
+    private static readonly Pen Accent = new(UI.Ink("#008D71"), 3);
     private static readonly Pen Glow = new(Guide, 8);
 
     private Jigsaw Game => (Jigsaw)Round;
@@ -25,7 +23,7 @@ internal sealed class JigsawBoard : Board
     private readonly Geometry[] cuts;
     private readonly Drawing[] faces;
     private readonly List<int> order;
-    private bool preview;
+    private bool preview, edges;
     private int held = -1, selected = -1, hover = -1;
     private Point start;
     private Play? drag;
@@ -33,9 +31,16 @@ internal sealed class JigsawBoard : Board
     public JigsawBoard(Session session, Words words) : base(session, words)
     {
         var game = Game;
-        picture = Art.Puzzle(session.Seed);
-        // Keep the landscape image at 3:2, including the 4-by-3 beginner puzzle.
-        double ratio = 1.5 * game.Rows / game.Columns;
+        var image = (BitmapSource)Art.Puzzle(session.Seed);
+        if (session.Option == Jigsaw.Square)
+        {
+            int side = Math.Min(image.PixelWidth, image.PixelHeight);
+            image = new CroppedBitmap(image, new Int32Rect((image.PixelWidth - side) / 2,
+                (image.PixelHeight - side) / 2, side, side));
+            image.Freeze();
+        }
+        picture = image;
+        double ratio = (double)image.PixelWidth / image.PixelHeight * game.Rows / game.Columns;
         double width = game.MaxX - game.MinX + Jigsaw.Size + 2 * Jigsaw.Tab;
         double height = game.MaxY - game.MinY + Jigsaw.Size + 2 * Jigsaw.Tab;
         sy = Math.Min(1550 / (width * ratio), 716 / height);
@@ -48,7 +53,20 @@ internal sealed class JigsawBoard : Board
     }
 
     public override string Status => $"{Words[Label.Pieces]} {Game.PlacedCount} / {Game.Pieces.Count}";
-    public override IEnumerable<BoardTool> Tools => [new BoardTool(Label.Preview, TogglePreview, preview)];
+    public override IEnumerable<BoardTool> Tools =>
+        [new BoardTool(Label.Edges, ToggleEdges, edges && !Game.EdgesComplete, !Game.EdgesComplete),
+         new BoardTool(Label.Preview, TogglePreview, preview)];
+
+    private void ToggleEdges()
+    {
+        Cancel();
+        edges = !edges;
+        Refresh();
+    }
+
+    // Include interior pieces already attached to an outside edge.
+    private HashSet<int>? EdgeGroups() => edges && !Game.EdgesComplete
+        ? Game.Pieces.Where(p => !p.Placed && p.IsEdge).Select(p => p.Group).ToHashSet() : null;
 
     private void TogglePreview()
     {
@@ -116,7 +134,7 @@ internal sealed class JigsawBoard : Board
     public override void Draw(DrawingContext dc)
     {
         var game = Game;
-        dc.DrawRoundedRectangle(Recess, Rim, Rect.Inflate(frame, 7, 7), 8, 8);
+        dc.DrawRectangle(Recess, Rim, Rect.Inflate(frame, 3, 3));
         if (game.IsWon || preview)
         {
             dc.PushOpacity(game.IsWon ? 1 : .53);
@@ -127,16 +145,18 @@ internal sealed class JigsawBoard : Board
 
         int hinted = Hint is Play hint ? Group(hint.From) : -1;
         int active = Group(held >= 0 ? held : selected);
+        if (active < 0) active = hinted;
+        var visible = EdgeGroups();
         var delta = drag is Play move
             ? new Vector((move.To - game.Pieces[held].X) * sx, (move.Index - game.Pieces[held].Y) * sy)
             : default;
         foreach (var piece in game.Pieces)
         {
+            if (!piece.Placed && piece.Group != hinted) continue;
             var pos = Solved(piece.Id);
             dc.PushTransform(new TranslateTransform(pos.X, pos.Y));
             if (piece.Placed) dc.DrawDrawing(faces[piece.Id]);
-            else if (piece.Group == hinted) dc.DrawGeometry(Guide, Accent, cuts[piece.Id]);
-            else dc.DrawGeometry(null, Grid, cuts[piece.Id]);
+            else dc.DrawGeometry(Guide, Accent, cuts[piece.Id]);
             dc.Pop();
         }
 
@@ -146,7 +166,7 @@ internal sealed class JigsawBoard : Board
         foreach (int id in order)
         {
             var piece = game.Pieces[id];
-            if (piece.Placed || (piece.Group == active) != lifted) continue;
+            if (piece.Placed || (piece.Group == active) != lifted || visible?.Contains(piece.Group) == false) continue;
             var pos = At(piece.X, piece.Y);
             if (lifted) pos += delta;
             dc.PushTransform(new TranslateTransform(pos.X, pos.Y));
@@ -167,7 +187,7 @@ internal sealed class JigsawBoard : Board
                     dc.DrawGeometry(null, Glow, cuts[id]);
                     dc.DrawGeometry(null, Accent, cuts[id]);
                 }
-                else if (piece.Group == Group(hover)) dc.DrawGeometry(null, Rim, cuts[id]);
+                else if (piece.Group == Group(hover)) dc.DrawGeometry(null, Accent, cuts[id]);
             }
             dc.Pop();
         }
@@ -175,16 +195,20 @@ internal sealed class JigsawBoard : Board
 
     private int Hit(Point p)
     {
+        var visible = EdgeGroups();
+        int top = -1;
         for (int i = order.Count - 1; i >= 0; i--)
         {
             var piece = Game.Pieces[order[i]];
-            if (piece.Placed) continue;
+            if (piece.Placed || visible?.Contains(piece.Group) == false) continue;
             var origin = At(piece.X, piece.Y);
             var local = new Point(p.X - origin.X, p.Y - origin.Y);
             var shape = cuts[piece.Id];
-            if (shape.Bounds.Contains(local) && shape.FillContains(local)) return piece.Id;
+            if (!shape.Bounds.Contains(local) || !shape.FillContains(local)) continue;
+            if (Hint is not Play hint || piece.Group == Group(hint.From)) return piece.Id;
+            if (top < 0) top = piece.Id;
         }
-        return -1;
+        return top;
     }
 
     public override void Down(Point p)

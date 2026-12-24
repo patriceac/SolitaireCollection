@@ -98,17 +98,67 @@ internal sealed partial class MainWindow
             Choice(dialog, label, () => Enter(Session.Restore(normal)), true, "\uE768");
         }
         Caption(dialog, words[Label.NewGame] + (Session.Options(kind) > 1 ? "  ·  " + words[Label.SelectMode] : ""));
-        int last = Settings.LastMode.GetValueOrDefault(kind);
+        if (kind <= GameKind.TriPeaks)
+        {
+            var deal = Row();
+            void PickDeal(bool winnable)
+            {
+                dirty |= Settings.WinnableDeals != winnable;
+                Settings.WinnableDeals = winnable;
+                foreach (Button b in deal.Children)
+                {
+                    bool selected = (b == deal.Children[0]) == winnable;
+                    b.Background = selected ? Tint : Field;
+                    b.BorderBrush = selected ? Mint : Line;
+                }
+            }
+            foreach (var label in new[] { Label.Winnable, Label.RandomDeal })
+            {
+                var b = ActionButton(words[label], () => PickDeal(label == Label.Winnable));
+                b.Width = 304;
+                if (deal.Children.Count > 0) b.Margin = new Thickness(12, 0, 0, 0);
+                deal.Children.Add(b);
+            }
+            PickDeal(Settings.WinnableDeals);
+            dialog.Children.Add(deal);
+        }
+        int? picture = null;
+        if (kind == GameKind.Jigsaw)
+        {
+            var strip = Row();
+            var previews = new List<Button>();
+            void Select(int id)
+            {
+                picture = id;
+                for (int j = 0; j < previews.Count; j++)
+                    previews[j].BorderBrush = j == id ? Mint : Brushes.Transparent;
+            }
+            for (int id = 0; id < 4; id++)
+            {
+                int index = id;
+                var sample = new Image { Source = Art.Puzzle(id), Width = 138, Height = 92 };
+                var tile = Button($"{words[Label.Preview]} {id + 1}", () => Select(index), sample, 106, 155);
+                tile.BorderThickness = new Thickness(3);
+                previews.Add(tile);
+                strip.Children.Add(tile);
+            }
+            dialog.Children.Add(strip);
+            Select(Random.Shared.Next(4));
+        }
+        // Keep the original mode numbers stable for saved games.
+        int first = kind is GameKind.Bubble or GameKind.Jewel or GameKind.GravityBlocks or GameKind.Jigsaw
+            or GameKind.GemDrop or GameKind.Mahjong3D or GameKind.Minesweeper ? 3 : 0;
+        int last = Settings.LastMode.GetValueOrDefault(kind, first);
         for (int i = 0; i < Session.Options(kind); i++)
         {
-            int mode = i;
+            int mode = (first + i) % Session.Options(kind);
             void Begin()
             {
-                void Start() => Enter(library.New(kind, mode));
+                void Start() => Enter(library.New(kind, mode, picture: picture));
                 if (normal != null) Confirm(words[Label.NewGame], Start, () => Choose(kind, fromGame));
                 else Start();
             }
-            Choice(dialog, words.Option(kind, mode), Begin, i == last && (normal == null || fromGame));
+            Choice(dialog, words.Option(kind, mode), Begin, mode == last && (normal == null || fromGame));
         }
         bool done = library.Stats(kind).LastDaily == today;
         string caption = done ? words[Label.WonToday] :

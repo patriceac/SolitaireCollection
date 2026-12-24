@@ -2,17 +2,27 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using SolitaireCollection.Core;
 
 namespace SolitaireCollection.Desktop;
 
 internal sealed class PeaksBoard : Board
 {
-    private const int Stock = Pyramid.Stock, Waste = Pyramid.Waste, Previous = Pyramid.PreviousWaste;
+    private const int Stock = Pyramid.Stock, Waste = Pyramid.Waste, Previous = Pyramid.PreviousWaste,
+        StockFace = Pyramid.StockFace;
+    private const double FanStep = 2.7;
     private static readonly Brush Shade = new SolidColorBrush(Color.FromArgb(34, 9, 29, 66));
-    private static readonly Brush Navy = new SolidColorBrush(Color.FromRgb(10, 40, 85));
-    private static readonly Pen Edge = new(new SolidColorBrush(Color.FromRgb(148, 212, 255)), 1.6);
-    private readonly Rect[] slots = new Rect[31];
+    private static readonly Brush Panel = UI.Ink("#69001714");
+    private static readonly Geometry Advance = Geometry.Parse("M0,11 H23 V0 L42,17 L23,34 V23 H0Z");
+    private static readonly DrawingGroup Guide = RankGuide();
+    private readonly Rect[] slots = new Rect[StockFace + 1];
+    private readonly Rect tray;
+    private sealed record Flight(Rect Start, Rect End, Card Face, Card? Under, bool Flip, bool Remove);
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private Flight? flight;
+    private long started;
+    private const int Duration = 165;
     private int selected = -1, pressed = -1, hover = -1;
     private Point start, current;
     private bool dragging;
@@ -20,11 +30,11 @@ internal sealed class PeaksBoard : Board
     public PeaksBoard(Session session, Words words) : base(session, words)
     {
         bool pyramid = Round is Pyramid;
-        double height = pyramid ? 160 : 192;
-        double width = height * CardArt.Aspect, pitch = width + 12;
-        double step = pyramid ? 62 : 106;
+        double height = pyramid ? 166 : 162;
+        double width = height * CardArt.Aspect, pitch = pyramid ? 178 : 152;
+        double step = pyramid ? 48 : 98, gap = pyramid ? 58 : 84;
         int rows = pyramid ? 7 : 4;
-        double top = (760 - ((rows - 1) * step + height * 2 + 28)) / 2;
+        double top = (760 - ((rows - 1) * step + height * 2 + gap)) / 2;
         Rect Slot(double col, double y) => new(800 + col * pitch - width / 2, y, width, height);
         int id = 0;
         for (int row = 0; row < rows; row++)
@@ -37,22 +47,54 @@ internal sealed class PeaksBoard : Board
                 slots[id++] = Slot(col, top + row * step);
             }
         }
-        double bottom = top + (rows - 1) * step + height + 28;
-        double gap = Round is Pyramid { TwoWaste: true } ? 1.08 : .58;
-        slots[Stock] = Slot(-gap, bottom);
-        slots[Waste] = Slot(gap, bottom);
-        slots[Previous] = gap > 1 ? Slot(0, bottom) : Rect.Empty;
+        double bottom = top + (rows - 1) * step + height + gap;
+        bool two = Round is Pyramid { TwoWaste: true };
+        double fan = pyramid ? 0 : 22 * FanStep, spacing = pyramid ? 80 : 44;
+        double span = fan + 2 * width + spacing + (two ? width + 18 : 0);
+        tray = new Rect(800 - span / 2 - 14, bottom - 14, span + 28, height + 28);
+        var deck = new Rect(tray.Left + 14 + fan, bottom, width, height);
+        slots[Stock] = pyramid ? new Rect(deck.Right, bottom, spacing, height) : deck;
+        slots[StockFace] = pyramid ? deck : Rect.Empty;
+        slots[Waste] = Rect.Offset(deck, width + spacing, 0);
+        slots[Previous] = two ? Rect.Offset(slots[Waste], width + 18, 0) : Rect.Empty;
+        timer.Tick += (_, _) =>
+        {
+            if (Environment.TickCount64 - started >= Duration) EndFlight();
+            Animate();
+        };
     }
 
+    public override bool Busy => flight != null && (Round.IsWon || Round.IsLost);
+
     public override string Status => Round is Pyramid pyramid
-        ? $"{Words[Label.Pass]} {pyramid.Pass} / {Pyramid.MaxPasses}"
-        : $"{Words[Label.Streak]} {((TriPeaks)Round).Streak}";
+        ? $"{Words[Label.Pass]} {pyramid.Pass} / {Pyramid.MaxPasses}  ·  {Words[Label.Cards]} {pyramid.StockCount}"
+        : $"{Words[Label.Streak]} {((TriPeaks)Round).Streak}  ·  {Words[Label.Cards]} {((TriPeaks)Round).StockCount}";
+
+    private static DrawingGroup RankGuide()
+    {
+        var guide = new DrawingGroup();
+        using (var dc = guide.Open())
+        {
+            dc.DrawRoundedRectangle(Panel, null, new Rect(1370, 25, 144, 248), 14, 14);
+            void Ranks(string ranks, int x, int y, Brush color) => dc.DrawText(
+                new FormattedText(ranks, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    new Typeface("Segoe UI Semibold"), 24, color, 1)
+                    { TextAlignment = TextAlignment.Center, LineHeight = 32 }, new Point(x, y));
+            Ranks("K", 1442, 35, Brushes.Gold);
+            Ranks("Q\nJ\n10\n9\n8\n7", 1407, 67, Brushes.White);
+            Ranks("+\n+\n+\n+\n+\n+", 1442, 67, UI.Mint);
+            Ranks("A\n2\n3\n4\n5\n6", 1477, 67, Brushes.White);
+        }
+        guide.Freeze();
+        return guide;
+    }
 
     private bool Exposed(int id) => Round is Pyramid p ? p.IsExposed(id) : ((TriPeaks)Round).IsExposed(id);
     private bool CanDraw => Round is Pyramid p ? p.CanPlay(new(Stock)) : ((TriPeaks)Round).CanPlay(new(Stock));
 
     private Card? CardAt(int id) => Round switch
     {
+        Pyramid p when id == StockFace => p.StockCard,
         Pyramid p when id == Previous => p.PreviousWasteCard,
         Pyramid p when id == Waste => p.WasteCard,
         Pyramid p => p.Layout[id],
@@ -63,10 +105,13 @@ internal sealed class PeaksBoard : Board
 
     private int Hit(Point point)
     {
-        for (int id = Previous; id >= 0; id--)
+        for (int id = StockFace; id >= 0; id--)
         {
-            if (!slots[id].Contains(point)) continue;
-            if (id == Stock) return CanDraw ? Stock : -1;
+            var area = slots[id];
+            if (id == Stock && Round is TriPeaks t)
+                area.Union(Rect.Offset(area, -Math.Max(0, t.StockCount - 1) * FanStep, 0));
+            if (!area.Contains(point)) continue;
+            if (id == Stock || id == StockFace && CardAt(id) == null) return CanDraw ? Stock : -1;
             if (CardAt(id) == null) continue;
             return id == Waste || Exposed(id) ? id : -1;
         }
@@ -78,6 +123,23 @@ internal sealed class PeaksBoard : Board
         if (from < 0 || from == Stock || to < 0) return null;
         if (Round is Pyramid p) return p.CanPlay(new(from, to)) ? new Play(from, to) : null;
         return to == Waste ? ((TriPeaks)Round).Tap(from) : null;
+    }
+
+    // A card grabbed by the corner can be over a valid partner even when the pointer is outside it.
+    private int DropTarget(Point p)
+    {
+        int target = Hit(p);
+        if (Pair(pressed, target).HasValue) return target;
+        var card = Rect.Offset(slots[pressed], p - start);
+        double best = card.Width * card.Height * .2;
+        for (int id = 0; id <= StockFace; id++)
+        {
+            var overlap = Rect.Intersect(card, slots[id]);
+            if (overlap.IsEmpty || overlap.Width * overlap.Height <= best || !Pair(pressed, id).HasValue) continue;
+            best = overlap.Width * overlap.Height;
+            target = id;
+        }
+        return target;
     }
 
     private bool Lit(int id)
@@ -98,40 +160,84 @@ internal sealed class PeaksBoard : Board
             bool covered = !Exposed(id);
             bool back = covered && Round is TriPeaks { FaceUp: false };
             CardArt.Draw(dc, slots[id], back ? null : card, Lit(id));
-            if (covered && !back)
+            if (covered && Round is TriPeaks { FaceUp: true })
             {
                 double r = slots[id].Width * .058;
                 dc.DrawRoundedRectangle(Shade, null, slots[id], r, r);
             }
         }
 
-        int count = Round is Pyramid pyramid ? pyramid.StockCount : ((TriPeaks)Round).StockCount;
-        var deck = slots[Stock];
-        if (count == 0) CardArt.Slot(dc, deck, CanDraw ? "↻" : "×", Lit(Stock));
+        dc.DrawRoundedRectangle(Panel, null, tray, 16, 16);
+        if (Round is Pyramid pyramid)
+        {
+            dc.DrawDrawing(Guide);
+            if (pyramid.StockCard is Card face && !(dragging && pressed == StockFace))
+                CardArt.Draw(dc, slots[StockFace], face, Lit(StockFace));
+            else CardArt.Slot(dc, slots[StockFace], CanDraw && !dragging ? "↻" : "", Lit(Stock));
+            dc.PushTransform(new TranslateTransform(slots[Stock].Left + 19, slots[Stock].Top + slots[Stock].Height / 2 - 17));
+            dc.DrawGeometry(!CanDraw ? Shade : Lit(Stock) ? UI.Mint : Brushes.White, null, Advance);
+            dc.Pop();
+        }
         else
         {
-            for (int i = Math.Min(3, (count - 1) / 5); i > 0; i--)
-                CardArt.Draw(dc, Rect.Offset(deck, -i * 2, i * 1.2), null);
-            CardArt.Draw(dc, deck, null, Lit(Stock));
-            var center = new Point(deck.Left + deck.Width / 2, deck.Bottom - 11);
-            dc.DrawRoundedRectangle(Navy, Edge, new Rect(center.X - 23, center.Y - 15, 46, 30), 15, 15);
-            var text = new FormattedText(count.ToString(CultureInfo.CurrentCulture), CultureInfo.CurrentCulture,
-                FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 19, Brushes.White, 1);
-            dc.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2 - 1));
+            int count = ((TriPeaks)Round).StockCount;
+            if (count == 0) CardArt.Slot(dc, slots[Stock], "×");
+            for (int i = count - 1; i >= 0; i--)
+                CardArt.Draw(dc, Rect.Offset(slots[Stock], -i * FanStep, 0), null, i == 0 && Lit(Stock));
         }
         for (int id = Waste; id <= Previous; id++)
         {
             if (slots[id].IsEmpty) continue;
-            if (CardAt(id) is Card card && !(dragging && pressed == id))
+            var face = id == Waste && flight is { Remove: false } ? flight.Under : CardAt(id);
+            if (face is Card card && !(dragging && pressed == id))
                 CardArt.Draw(dc, slots[id], card, Lit(id));
             else CardArt.Slot(dc, slots[id]);
+        }
+        if (flight is Flight f)
+        {
+            double t = Math.Min(1, (Environment.TickCount64 - started) / (double)Duration);
+            var shift = (f.End.TopLeft - f.Start.TopLeft) * (1 - Math.Pow(1 - t, 3));
+            if (f.Remove)
+            {
+                dc.PushOpacity(Math.Min(1, 2 * (1 - t)));
+                shift *= .5;
+                if (f.Under is Card partner) CardArt.Draw(dc, Rect.Offset(f.End, -shift), partner);
+            }
+            var box = Rect.Offset(f.Start, shift);
+            box.Offset(0, -Math.Sin(t * Math.PI) * 10);
+            if (f.Flip)
+                box.Inflate(-box.Width * .48 * (1 - Math.Abs(Math.Cos(t * Math.PI))), 0);
+            CardArt.Draw(dc, box, f.Flip && t < .5 ? null : f.Face);
+            if (f.Remove) dc.Pop();
         }
         if (dragging)
             CardArt.Draw(dc, Rect.Offset(slots[pressed], current - start), CardAt(pressed), true);
     }
 
+    private bool PlayMove(Play move, Vector offset = default)
+    {
+        bool draw = move.From == Stock, remove = !draw && Round is Pyramid;
+        int to = remove ? move.To : Waste;
+        var face = draw ? null : CardAt(move.From);
+        var under = to < 0 || draw && Round is Pyramid { TwoWaste: true } ? null : CardAt(to);
+        if (!Commit(move)) return false;
+        if (!Animations || (draw ? CardAt(Waste) : face) is not Card card) return true;
+        var origin = Rect.Offset(slots[draw && Round is Pyramid ? StockFace : move.From], offset);
+        flight = new(origin, to < 0 ? Rect.Offset(origin, 0, -60) : slots[to], card, under, draw && Round is TriPeaks, remove);
+        started = Environment.TickCount64;
+        timer.Start();
+        return true;
+    }
+
+    private void EndFlight()
+    {
+        timer.Stop();
+        flight = null;
+    }
+
     public override void Down(Point p)
     {
+        EndFlight();
         start = current = p;
         pressed = hover = Hit(p);
         if (pressed < 0) selected = -1;
@@ -141,17 +247,17 @@ internal sealed class PeaksBoard : Board
     public override void Move(Point p)
     {
         current = p;
-        int id = Hit(p);
         if (pressed >= 0 && pressed != Stock && Exposed(pressed) && (p - start).LengthSquared > 25)
             dragging = true;
+        int id = dragging ? DropTarget(p) : Hit(p);
         if (!dragging && hover == id) return;
         hover = id;
-        Refresh();
+        Animate();
     }
 
     public override void Up(Point p)
     {
-        int from = pressed, to = Hit(p);
+        int from = pressed, to = dragging ? DropTarget(p) : Hit(p);
         bool dragged = dragging;
         pressed = -1;
         dragging = false;
@@ -176,20 +282,22 @@ internal sealed class PeaksBoard : Board
         if (action is Play play)
         {
             selected = hover = -1;
-            Commit(play);
+            PlayMove(play, dragged ? p - start : default);
         }
         else Refresh();
     }
 
     public override bool KeyDown(Key key)
     {
+        if (key == Key.Escape && (selected >= 0 || pressed >= 0)) { Cancel(); Refresh(); return true; }
         if (key != Key.Space || !CanDraw) return false;
         Cancel();
-        return Commit(new Play(Stock));
+        return PlayMove(new Play(Stock));
     }
 
     public override void Cancel()
     {
+        EndFlight();
         selected = pressed = hover = -1;
         dragging = false;
     }

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using SolitaireCollection.Core;
 using Label = SolitaireCollection.Core.Label;
 
@@ -16,20 +17,28 @@ internal sealed class MahjongBoard : Board
     private readonly Rect[] slots;
     private readonly MatrixTransform[] placement;
     private int selected = -1, hover = -1, pressed = -1;
+    private readonly DispatcherTimer fade = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private Play lastPair;
+    private long matchedAt;
 
     public MahjongBoard(Session session, Words words) : base(session, words)
     {
-        double scale = 734.0 / (95 * Game.Height + 9);
+        double scale = 734.0 / (110 * Game.Height + 9);
         double x = (1600 - (85 * Game.Width + 6) * scale) / 2;
         slots = Game.Tiles.Select(t => new Rect(x + (85 * t.X - 6 * t.Z) * scale,
-            13 + (95 * t.Y - 9 * t.Z) * scale, 90 * scale, 103 * scale)).ToArray();
+            13 + (110 * t.Y - 9 * t.Z) * scale, 90 * scale, 118 * scale)).ToArray();
         placement = slots.Select(r => new MatrixTransform(scale, 0, 0, scale, r.X, r.Y)).ToArray();
+        fade.Tick += (_, _) =>
+        {
+            if (Environment.TickCount64 - matchedAt >= 160) fade.Stop();
+            Animate();
+        };
     }
 
     public override string Status => Hint == Mahjong.Shuffle ? Words[Label.ShuffleHint] :
-        $"{Words[Label.Remaining]}  {Game.Remaining}";
+        $"{Words[Label.Remaining]}  {Game.Remaining}   ·   {Words[Label.Matches]}  {Game.Matches}";
     public override IEnumerable<BoardTool> Tools =>
-        [new BoardTool(Label.Shuffle, Shuffle, Hint == Mahjong.Shuffle, !Game.IsWon)];
+        [new BoardTool(Label.Shuffle, Shuffle, !Game.IsWon && Game.Matches == 0, !Game.IsWon)];
 
     private void Shuffle()
     {
@@ -42,12 +51,16 @@ internal sealed class MahjongBoard : Board
         foreach (var tile in Game.Tiles)
         {
             int id = tile.Id;
-            if (Game.IsRemoved(id)) continue;
+            bool removed = Game.IsRemoved(id);
+            if (removed && (!fade.IsEnabled || id != lastPair.From && id != lastPair.To)) continue;
             dc.PushTransform(placement[id]);
+            if (removed) dc.PushOpacity(Math.Max(0, 1 - (Environment.TickCount64 - matchedAt) / 160d));
             dc.DrawDrawing(Base);
-            dc.DrawDrawing(Faces[tile.Face]);
-            if (!Game.IsFree(id)) dc.DrawDrawing(pressed == id ? Blocked : Shade);
-            else if (id == selected) dc.DrawDrawing(Selected);
+            dc.DrawDrawing(tile.Face == 2 && Words.Active != Language.English ? West : Faces[tile.Face]);
+            if (removed) dc.Pop();
+            else if (!Game.IsFree(id)) dc.DrawDrawing(pressed == id ? Blocked : Shade);
+            else if (id == selected || id == pressed ||
+                id == hover && Game.CanPair(pressed >= 0 ? pressed : selected, id)) dc.DrawDrawing(Selected);
             else if (Hint is Play hint && (hint.From == id || hint.To == id)) dc.DrawDrawing(Suggested);
             else if (id == hover) dc.DrawDrawing(Over);
             dc.Pop();
@@ -67,13 +80,13 @@ internal sealed class MahjongBoard : Board
         int next = Hit(p);
         if (next == hover) return;
         hover = next;
-        Refresh();
+        Animate();
     }
 
     public override void Down(Point p)
     {
         pressed = hover = Hit(p);
-        Pick(pressed);
+        Animate();
     }
 
     private void Pick(int id)
@@ -81,26 +94,38 @@ internal sealed class MahjongBoard : Board
         if (id == selected || id == -1) selected = -1;
         else if (Game.CanPair(selected, id))
         {
-            var pair = new Play(selected, id);
+            lastPair = new Play(selected, id);
             Cancel();
-            Commit(pair);
+            if (Commit(lastPair) && Animations)
+            {
+                matchedAt = Environment.TickCount64;
+                fade.Start();
+            }
             return;
         }
         else if (Game.IsFree(id)) selected = id;
-        Refresh();
+        Animate();
     }
 
     public override void Up(Point p)
     {
-        if (pressed == -1) return;
+        int from = pressed;
         pressed = -1;
-        Refresh();
+        hover = Hit(p);
+        if (from != hover && Game.CanPair(from, hover)) selected = from;
+        else if (from != hover) { Animate(); return; }
+        Pick(hover);
     }
 
-    public override void Cancel() => selected = hover = pressed = -1;
+    public override void Cancel()
+    {
+        fade.Stop();
+        selected = hover = pressed = -1;
+    }
 
     public override bool KeyDown(Key key)
     {
+        if (key == Key.Escape && selected >= 0) { Cancel(); Animate(); return true; }
         if (key is Key.Space or Key.Enter && Game.IsFree(hover)) { Pick(hover); return true; }
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right)) return false;
         var free = Game.Tiles.Select(t => t.Id).Where(Game.IsFree);
@@ -124,22 +149,22 @@ internal sealed class MahjongBoard : Board
     // Frozen, resolution-independent drawings. Each tile shares its ivory body and face.
     private static readonly Brush Ink = ColorOf(0x102942), Red = ColorOf(0xBE1927), Blue = ColorOf(0x0C4487),
         Green = ColorOf(0x007450), Gold = ColorOf(0xE79719), Paper = ColorOf(0xFFF6D9);
-    private static readonly Rect Front = new(0, 0, 84, 94);
+    private static readonly Rect Front = new(0, 0, 84, 109);
     private static readonly DrawingGroup Base = Picture(dc =>
     {
         dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(95, 4, 16, 29)), null,
-            new Rect(4, 7, 89, 100), 8, 8);
+            new Rect(4, 7, 89, 115), 8, 8);
         dc.DrawGeometry(Blend(0x1AA37D, 0x005B45, 28), new Pen(ColorOf(0x06352E), 1.8),
-            Geometry.Parse("M0,8 Q0,0 8,0 H77 Q81,0 83,4 L89,13 Q90,15 90,18 V96 Q90,103 82,103 H13 Q9,103 6,99 L1,91 Z"));
+            Geometry.Parse("M0,8 Q0,0 8,0 H77 Q81,0 83,4 L89,13 Q90,15 90,18 V111 Q90,118 82,118 H13 Q9,118 6,114 L1,106 Z"));
         dc.DrawGeometry(Blend(0xEBDDB6, 0xAE8347, 40), null,
-            Geometry.Parse("M1,6 H83 L87,12 V91 Q87,99 79,99 H10 Q6,99 3,94 L1,91 Z"));
+            Geometry.Parse("M1,6 H83 L87,12 V106 Q87,114 79,114 H10 Q6,114 3,109 L1,106 Z"));
         dc.DrawRoundedRectangle(Blend(0xFFFFF8, 0xD5B579, 63), new Pen(ColorOf(0x6E613D), 1.4), Front, 7, 7);
-        dc.DrawRoundedRectangle(Blend(0xFFFDF1, 0xFFEAC1, 63), new Pen(ColorOf(0xFFFFF6), 1.6),
-            new Rect(3, 3, 78, 87), 5, 5);
+        dc.DrawRoundedRectangle(Blend(0xFFFFFC, 0xFFF2DF, 63), new Pen(ColorOf(0xFFFFF6), 1.6),
+            new Rect(3, 3, 78, 102), 5, 5);
     });
     private static readonly DrawingGroup Shade = Picture(dc =>
-        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(50, 29, 34, 47)), null, Front, 7, 7));
-    private static readonly DrawingGroup Selected = Rim(0x00B884), Suggested = Rim(0xFFA814),
+        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(48, 29, 34, 47)), null, Front, 7, 7));
+    private static readonly DrawingGroup Selected = Rim(0x00BF87), Suggested = Rim(0xFF9F00),
         Over = Rim(0x38B1F8), Blocked = Rim(0xE05236);
 
     private static SolidColorBrush ColorOf(uint rgb) =>
@@ -158,8 +183,8 @@ internal sealed class MahjongBoard : Board
         var edge = ColorOf(color);
         var tint = edge.Clone();
         tint.Opacity = .19;
-        dc.DrawRoundedRectangle(tint, new Pen(edge, 5.5), new Rect(2, 2, 80, 90), 6, 6);
-        dc.DrawRoundedRectangle(null, new Pen(Brushes.White, 1.5), new Rect(5, 5, 74, 84), 4, 4);
+        dc.DrawRoundedRectangle(tint, new Pen(edge, 6), new Rect(2, 2, 80, 105), 6, 6);
+        dc.DrawRoundedRectangle(null, new Pen(Brushes.White, 1.5), new Rect(5, 5, 74, 99), 4, 4);
     });
 
     private static void Stroke(DrawingContext dc, Brush brush, double width, string path) =>
@@ -200,9 +225,14 @@ internal sealed class MahjongBoard : Board
     ];
     private static readonly DrawingGroup[] Faces = Enumerable.Range(0, 42)
         .Select(face => Picture(dc => Face(dc, face))).ToArray();
+    private static readonly DrawingGroup West = Picture(dc => Face(dc, 2, "O"));
 
-    private static void Face(DrawingContext dc, int face)
+    private static void Face(DrawingContext dc, int face, string? wind = null)
     {
+        if (face >= 34)
+            dc.DrawRoundedRectangle(face < 38 ? Blend(0xD4FFDA, 0x6CE1A7, 60) : Blend(0xCDF5FF, 0x70CCFF, 60),
+                null, new Rect(2, 2, 80, 105), 6, 6);
+        dc.PushTransform(new TranslateTransform(0, 8));
         if (face < 6)
             Stroke(dc, face < 4 ? Ink : face == 4 ? Red : Green, face == 4 ? 8 : face == 5 ? 4.5 : 5.5, Honors[face]);
         else if (face == 6)
@@ -219,13 +249,15 @@ internal sealed class MahjongBoard : Board
         else if (face == 16) Sparrow(dc);
         else if (face < 34) Pips(dc, face < 25, (face - 7) % 9 + 1);
         else Botanical(dc, face);
+        dc.Pop();
 
-        if (face < 7) return;
-        int rank = face < 34 ? (face - 7) % 9 + 1 : (face - 34) % 4 + 1;
+        if (face is >= 4 and < 7) return;
+        string rank = face < 4 ? wind ?? "ESWN"[face].ToString() :
+            (face < 34 ? (face - 7) % 9 + 1 : (face - 34) % 4 + 1).ToString(CultureInfo.InvariantCulture);
         Brush ink = face < 16 ? Ink : face < 25 ? Green : face < 34 ? Blue : face < 38 ? Red : Blue;
-        var number = new FormattedText(rank.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+        var number = new FormattedText(rank, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
-            13, ink, 1);
+            15, ink, 1);
         dc.DrawText(number, new Point(6, 3));
     }
 

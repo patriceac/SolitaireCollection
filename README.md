@@ -8,8 +8,8 @@ Ultimate Word Games includes Word Paths, Word Twister and Crosswords, with offli
 
 Choose one download for **64-bit Windows**. Both include all 15 games and the .NET runtime.
 
-- **[Download the installer (v1.1.2)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.2/SolitaireCollection-1.1.2-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
-- **[Download the portable app (v1.1.2)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.1.2/SolitaireCollection.exe)** to play without installing.
+- **[Download the installer (v1.2.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.2.0/SolitaireCollection-1.2.0-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
+- **[Download the portable app (v1.2.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.2.0/SolitaireCollection.exe)** to play without installing.
 
 Both files are self-signed and timestamped by DigiCert. Windows may show an unknown publisher warning. See the [latest release](https://github.com/patriceac/SolitaireCollection/releases/latest) for release notes and SHA-256 checksums.
 
@@ -25,21 +25,21 @@ The game boards below are rendered from rounds in progress. Select a screenshot 
 | **Spider** | **FreeCell** |
 | ![Two-suit Spider with one of eight runs completed](Design/Gameplay/02-Spider.png) | ![FreeCell with two free cells occupied and all four foundations started](Design/Gameplay/03-FreeCell.png) |
 | **Pyramid** | **TriPeaks** |
-| ![Pyramid highlighting a four and a nine that add up to thirteen](Design/Gameplay/04-Pyramid.png) | ![TriPeaks with a six-card streak and the eight of clubs on the waste pile](Design/Gameplay/05-TriPeaks.png) |
+| ![Pyramid highlighting an eight and a five that add up to thirteen](Design/Gameplay/04-Pyramid.png) | ![TriPeaks with a six-card streak and the eight of clubs on the waste pile](Design/Gameplay/05-TriPeaks.png) |
 
 ### Casual games
 
 | Mahjong | Bubble |
 | :---: | :---: |
-| ![Mahjong with a matching pair of tiles highlighted in green](Design/Gameplay/06-Mahjong.png) | ![Bubble with a bank shot aimed off the right wall](Design/Gameplay/07-Bubble.png) |
+| ![Mahjong with a matching pair of South wind tiles highlighted](Design/Gameplay/06-Mahjong.png) | ![Bubble with a bank shot aimed off the right wall](Design/Gameplay/07-Bubble.png) |
 | **Jewel** | **Gravity Blocks** |
-| ![Jewel with a suggested swap and 19 of 29 jewels collected](Design/Gameplay/08-Jewel.png) | ![Gravity Blocks with three pieces to choose from and a fully charged gravity meter](Design/Gameplay/09-GravityBlocks.png) |
+| ![Jewel with a suggested swap, three target colors and a bonus jewel](Design/Gameplay/08-Jewel.png) | ![Gravity Blocks with a ten-by-ten board, three playable pieces and a preview](Design/Gameplay/09-GravityBlocks.png) |
 | **Sudoku** | **Jigsaw** |
-| ![Sudoku with pencil marks and the selected six highlighted across the grid](Design/Gameplay/10-Sudoku.png) | ![Jigsaw showing a seaside village with 15 of 24 pieces in place](Design/Gameplay/11-Jigsaw.png) |
+| ![Irregular Sudoku with pencil marks and the selected five highlighted](Design/Gameplay/10-Sudoku.png) | ![Square Jigsaw showing a seaside village with 19 of 49 pieces in place](Design/Gameplay/11-Jigsaw.png) |
 | **Gem Drop** | **Mahjong 3D** |
-| ![Gem Drop with four stone blocks left and three blue gems collected](Design/Gameplay/12-GemDrop.png) | ![Mahjong 3D with a sun cube selected in a rotating tower](Design/Gameplay/13-Mahjong3D.png) |
+| ![Gem Drop with nine logs left and three fireballs ready](Design/Gameplay/12-GemDrop.png) | ![Mahjong 3D with a double multiplier in the first of five towers](Design/Gameplay/13-Mahjong3D.png) |
 | **Ultimate Word Games** | **Minesweeper** |
-| ![Tracing MOON in Word Paths after finding five words](Design/Gameplay/14-WordGames.png) | ![Minesweeper with six flags on a medium board](Design/Gameplay/15-Minesweeper.png) |
+| ![Tracing MOON in Word Paths after finding five words](Design/Gameplay/14-WordGames.png) | ![Classic Minesweeper with three flags and six mines remaining](Design/Gameplay/15-Minesweeper.png) |
 
 Ultimate Word Games also includes [Word Twister](Design/Gameplay/14-WordTwister.png) and [Crosswords](Design/Gameplay/14-Crosswords.png).
 
@@ -49,12 +49,18 @@ The app follows the Windows display language by default. Choose English, [French
 
 Select a cover to start a game, resume a saved round or play today's challenge. The house button returns to the collection. Daily and regular games are saved separately in `%LOCALAPPDATA%\SolitaireCollection\library.json`.
 
+The five card games default to **Winnable deal**. Choose **Random deal** for unrestricted shuffles. Four-suit Spider draws from 28 verified deals in winnable mode. **Solver** follows hints on a copy of the current position. If it finds a win, it highlights the first move and shows the number of moves in that solution. Other solutions may exist even when the solver cannot find one. **Undo all** returns to the opening deal and keeps your redo history.
+
+Try **Classic** for 60 shots in Bubble, cascades in Jewel, a 10 × 10 board in Gravity Blocks, log missions in Gem Drop or nine mines in an 8 × 8 field. Sudoku also offers irregular regions. In Jigsaw, pick an image and use **Edges** to work on the border first. Mahjong 3D offers five towers on one clock.
+
 | Key | Action |
 | --- | --- |
 | F1 / F2 | Rules / new game |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+H / Ctrl+P | Hint / pause (H and P also work outside word games) |
-| Left / Right | Rotate the tower in Mahjong 3D |
+| Space | Draw in Klondike or TriPeaks, deal in Spider, or advance the stock in Pyramid |
+| Left / Right or A / D | Rotate the tower in Mahjong 3D |
+| Ctrl+R | Rotate the Word Paths grid |
 | F | Arm the fireball in Gem Drop or toggle a flag in Minesweeper |
 | Enter | Submit a word or accept a word hint |
 | Home | Game collection |

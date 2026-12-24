@@ -1,6 +1,7 @@
 using SolitaireCollection.Core;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using static SolitaireCollection.Desktop.UI;
 using Label = SolitaireCollection.Core.Label;
@@ -11,7 +12,11 @@ internal sealed partial class MainWindow
 {
     private TextBlock timeText = null!, scoreText = null!, moveText = null!, status = null!;
     private Button undoButton = null!, redoButton = null!, hintButton = null!;
+    private Button? undoAllButton;
     private readonly List<Button> extras = [];
+    private static readonly Brush GreenBand = Ink("#084631");
+    private bool PlayingCards => game?.Kind <= GameKind.TriPeaks;
+    private Brush TableBand => PlayingCards ? GreenBand : Navy;
 
     private void Enter(Session next)
     {
@@ -24,15 +29,11 @@ internal sealed partial class MainWindow
         dirty = true;
         scene.Children.Clear();
         Title = words.Title(game.Kind) + " · Solitaire Collection";
-        Background = Ink("#082954");
-        scene.Background = Art.Fabric();
-        var felt = new RadialGradientBrush(ColorOf("#DA1766A5"), ColorOf("#EE07264F"))
-        {
-            Center = new Point(.49, .43), GradientOrigin = new Point(.49, .38), RadiusX = .74, RadiusY = .8
-        };
-        scene.Put(Box(felt, WidthUnits, HeightUnits), 0, 0);
-        scene.Put(Box(Navy, 1672, 78), 0, 0);
-        scene.Put(Box(Line, 1672, 1), 0, 78);
+        Background = Art.Table(game.Kind);
+        scene.Background = null;
+        var divider = PlayingCards ? Ink("#2B8F6B") : Line;
+        scene.Put(Box(TableBand, WidthUnits, 78), 0, 0);
+        scene.Put(Box(divider, WidthUnits, 1), 0, 78);
         scene.Put(IconButton(words[Label.Home], "\uE80F", Home), 18, 10);
         var heading = Row(Text(words.Title(game.Kind), 33, bold: true));
         if (game.Daily.HasValue)
@@ -68,7 +69,7 @@ internal sealed partial class MainWindow
         scoreText = Meter(Label.Score, 835);
         moveText = Meter(Label.Moves, 1030);
         timeText = Meter(Label.Time, 1225);
-        scene.Put(Box(Line, 1, 44), 1446, 17);
+        scene.Put(Box(divider, 1, 44), 1446, 17);
         scene.Put(IconButton(words[Label.Pause], "\uE769", Pause), 1461, 10);
         scene.Put(IconButton(words[Label.HowTo], "\uE897", () => Help(game.Kind)), 1527, 10);
         scene.Put(IconButton(words[Label.Settings], "\uE713", Options), 1593, 10);
@@ -94,35 +95,63 @@ internal sealed partial class MainWindow
         board.Changed = Changed;
         surface = new Surface(board, () => lastInput = Environment.TickCount64);
         scene.Put(surface, 36, 84);
-        scene.Put(Box(Ink("#DC051F44"), 1672, 90), 0, 851);
-        scene.Put(Box(Line, 1672, 1), 0, 850);
-        var tools = Row();
+        scene.Put(Box(TableBand, WidthUnits, 90), 0, 851);
+        scene.Put(Box(divider, WidthUnits, 1), 0, 850);
+        Panel tools = PlayingCards ? new UniformGrid { Rows = 1, Width = 1600, Height = 84 } : Row();
         Button Add(Label label, string icon, Action click, bool primary = false)
         {
-            var b = ActionButton(words[label], () =>
+            void Run()
             {
                 click();
                 if (overlay == null) surface?.Focus();
-            }, icon, primary);
+            }
+            Button b;
+            if (PlayingCards)
+            {
+                var column = new StackPanel();
+                var mark = Glyph(icon, 31, label switch
+                {
+                    Label.NewGame => Ink("#70CEFF"),
+                    Label.Hint or Label.Solver => Ink("#FFE580"),
+                    Label.Undo or Label.UndoAll => Ink("#FFB182"),
+                    _ => Brushes.White
+                });
+                mark.HorizontalAlignment = HorizontalAlignment.Center;
+                mark.Margin = new Thickness(0, 0, 0, 4);
+                column.Children.Add(mark);
+                column.Children.Add(Text(words[label], 21));
+                b = Button(words[label], Run, Fit(column, 179, 73), 80);
+            }
+            else b = ActionButton(words[label], Run, icon, primary);
             b.Margin = new Thickness(7, 0, 7, 0);
             tools.Children.Add(b);
             return b;
         }
         Add(Label.NewGame, "\uE710", () => Choose(game.Kind, true), true).ToolTip = "F2";
         Add(Label.Restart, "\uE72C", Restart);
+        if (PlayingCards) Add(Label.Solver, "\uE8D7", Solve);
+        hintButton = Add(Label.Hint, "\uEA80", ShowHint);
+        hintButton.ToolTip = game.Kind == GameKind.WordGames ? "Ctrl+H" : "H";
+        undoAllButton = PlayingCards ? Add(Label.UndoAll, "\uE892", () =>
+        {
+            board.Cancel();
+            Touch();
+            game.UndoAll();
+            dirty = true;
+            finished = false;
+            Changed(false);
+        }) : null;
         undoButton = Add(Label.Undo, "\uE7A7", () => Undo(false));
         undoButton.ToolTip = "Ctrl+Z";
         redoButton = Add(Label.Redo, "\uE7A6", () => Undo(true));
         redoButton.ToolTip = "Ctrl+Y";
-        hintButton = Add(Label.Hint, "\uEA80", ShowHint);
-        hintButton.ToolTip = game.Kind == GameKind.WordGames ? "Ctrl+H" : "H";
         extras.Clear();
         foreach (var t in board.Tools)
         {
             string glyph = t.Label switch
             {
                 Label.Preview => "\uE890", Label.Shuffle => "\uE8B1",
-                Label.Gravity => "\uE74B", _ => "\uE73E"
+                Label.Gravity => "\uE74B", Label.Edges => "\uE739", _ => "\uE73E"
             };
             extras.Add(Add(t.Label, glyph, () =>
             {
@@ -155,14 +184,15 @@ internal sealed partial class MainWindow
         timeText.Text = FormatTime(game.DisplaySeconds);
         status.Text = board.Status;
         undoButton.IsEnabled = game.CanUndo;
+        if (undoAllButton != null) undoAllButton.IsEnabled = game.CanUndo;
         redoButton.IsEnabled = game.CanRedo;
         hintButton.IsEnabled = !game.Round.IsWon && !game.Round.IsLost;
         int i = 0;
         foreach (var item in board.Tools)
         {
             extras[i].IsEnabled = item.Enabled;
-            extras[i].Background = item.Active ? Tint : Field;
-            extras[i++].BorderBrush = item.Active ? Mint : Line;
+            extras[i].Background = item.Active ? Tint : PlayingCards ? Brushes.Transparent : Field;
+            extras[i++].BorderBrush = item.Active ? Mint : PlayingCards ? Brushes.Transparent : Line;
         }
         surface.InvalidateVisual();
     }
@@ -174,6 +204,16 @@ internal sealed partial class MainWindow
         hintAt = lastInput = Environment.TickCount64;
         Changed(false);
         if (board.Hint == null) status.Text = words[Label.NoHint];
+    }
+
+    private void Solve()
+    {
+        if (board == null || game == null || board.Busy) return;
+        int? steps = game.SolutionLength();
+        board.Hint = steps.HasValue ? game.Round.Hint() : null;
+        hintAt = lastInput = Environment.TickCount64;
+        Changed(false);
+        status.Text = steps.HasValue ? string.Format(words[Label.SolvedIn], steps.Value) : words[Label.NoLine];
     }
 
     private void Undo(bool redo)

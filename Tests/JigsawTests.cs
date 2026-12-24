@@ -4,7 +4,7 @@ internal static class JigsawTests
 {
     public static void Run()
     {
-        for (int option = 0; option < 3; option++)
+        for (int option = 0; option <= Jigsaw.Square; option++)
         {
             var puzzle = new Jigsaw(42, option);
             if (!puzzle.Pieces.SequenceEqual(new Jigsaw(42, option).Pieces))
@@ -18,6 +18,18 @@ internal static class JigsawTests
                     throw new Exception("Mismatched jigsaw edges.");
             }
         }
+
+        var square = new Jigsaw(42, Jigsaw.Square);
+        const int pitch = Jigsaw.Size + 2 * Jigsaw.Tab;
+        if (square.Pieces.Count != 49 || square.Pieces.Count(p => p.IsEdge) != 24 ||
+            square.Pieces.Any(p => p.X < square.MinX || p.X > square.MaxX || p.Y < square.MinY || p.Y > square.MaxY ||
+                square.Pieces.Any(q => q.Id < p.Id && Math.Abs(p.X - q.X) < pitch && Math.Abs(p.Y - q.Y) < pitch)))
+            throw new Exception("The square puzzle must have 49 reachable, separate pieces.");
+        for (int i = 0; i < 24; i++)
+            if (square.Hint() is not Play edge || !square.Pieces[edge.From].IsEdge || !square.TryPlay(edge))
+                throw new Exception("Hints should stay on the border while loose edges remain.");
+        if (!square.EdgesComplete || square.Hint() is not Play inside || square.Pieces[inside.From].IsEdge)
+            throw new Exception("After the last edge the interior must be playable.");
 
         var game = new Jigsaw(7);
         if (!game.TryPlay(new(0, 600, 500)) || !game.TryPlay(new(1, 1550, 550)) ||

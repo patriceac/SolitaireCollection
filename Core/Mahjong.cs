@@ -17,6 +17,19 @@ public sealed class Mahjong : IRound
     public int Width { get; }
     public int Height { get; }
     public int Remaining { get; private set; } = 144;
+    public int Matches
+    {
+        get
+        {
+            Span<int> seen = stackalloc int[36];
+            seen.Clear();
+            int pairs = 0;
+            // Each free tile can pair with every earlier free tile in its family.
+            foreach (var tile in tiles)
+                if (IsFree(tile.Id)) pairs += seen[Family(tile.Face)]++;
+            return pairs;
+        }
+    }
     public int Shuffles { get; private set; }
     public int Score => Math.Max(0, (144 - Remaining) * 5 - Shuffles * 25);
     public bool IsWon => Remaining == 0;

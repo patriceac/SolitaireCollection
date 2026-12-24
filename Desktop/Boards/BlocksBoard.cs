@@ -13,21 +13,26 @@ namespace SolitaireCollection.Desktop;
 
 internal sealed class BlocksBoard : Board
 {
-    private const int N = Blocks.Size, Cell = 78, Left = 209, Top = 29;
-    private static readonly Rect Field = new(Left, Top, N * Cell, N * Cell);
+    private const int Left = 209, Top = 29;
+    private int N => Game.Size;
+    private double Cell => Field.Width / N;
+    private static readonly Rect Field = new(Left, Top, 702, 702);
     private static readonly Rect Gravity = new(988, 650, 414, 87);
-    private static readonly Brush Shadow = UI.Ink("#76000B27"), Rim = UI.Ink("#78B7EA"),
+    private static readonly Brush Shadow = UI.Ink("#76000B27"), Rim = UI.Ink("#B1D7EA"),
         Mint = UI.Ink("#66FFBC"), Gold = UI.Ink("#FFE48C"), Bad = UI.Ink("#FF6880"),
-        Recess = UI.Ink("#061B40"), Well = UI.Ink("#123768"), Edge = UI.Ink("#214C7F"),
-        Dark = UI.Ink("#082958"), Slate = UI.Ink("#8FB0D3"), Gleam = UI.Ink("#68FFFFFF");
-    private static readonly Brush Tray = Fade("#164B86", "#092954"), Over = Fade("#226AB3", "#103D7B"),
+        Recess = UI.Ink("#18212C"), Well = Fade("#303943", "#414955"), Edge = UI.Ink("#47596F"),
+        Dark = UI.Ink("#233950"), Slate = UI.Ink("#C8E1ED"), Gleam = UI.Ink("#68FFFFFF");
+    private static readonly Brush Frame = Fade("#A2C0D4", "#446079"), Tray = Fade("#38516C", "#1A2D48"), Over = Fade("#226AB3", "#103D7B"),
         Ready = Fade("#A2FFCE", "#4CE7A5");
     private static readonly Drawing[] Tiles =
     [
         Stone(3), Stone(2), Stone(1), new DrawingGroup(),
-        Block("#FFAF5F", "#FF6B21", "#B82D09"), Block("#79FFAC", "#13D583", "#037447"),
-        Block("#94EAFF", "#28ADFF", "#0259CC"), Block("#FFEF86", "#FFCF1A", "#CF7406"),
-        Block("#FF98B7", "#FF3F75", "#B40955"), Block("#D4ADFF", "#A15AFF", "#5420BE")
+        Block("#FFD5A5", "#FA994A", "#A55626", "M20,39 H60 M29,27 L18,39 29,51 M51,27 L62,39 51,51"),
+        Block("#E1FF95", "#97D751", "#497D23", "M19,21 H34 V35 Z M61,21 H46 V35 Z M19,55 H34 V41 Z M61,55 H46 V41 Z"),
+        Block("#ADF7FF", "#4BC7E1", "#136682", "M18,24 L40,54 62,24 Z M33,31 H47 L40,41 Z"),
+        Block("#FFF8A6", "#F8C450", "#AE7118", "M20,50 L40,23 60,50 M29,53 L40,39 51,53"),
+        Block("#FFBCC3", "#FF778A", "#9E314C", "M40,20 L61,38 40,56 19,38 Z M40,30 L49,38 40,46 31,38 Z"),
+        Block("#E2CCFF", "#B38AED", "#6F43A4", "M20,20 V45 H46 V32 H32 M60,56 V32 H52 M27,55 H50")
     ];
     private static readonly Drawing Jewel = Diamond();
     private Blocks Game => (Blocks)Round;
@@ -51,7 +56,9 @@ internal sealed class BlocksBoard : Board
         };
     }
 
-    public override string Status => $"{Words[Label.Lines]}  {Game.Lines}" +
+    public override string Status => (Game.GemGoal > 0 ?
+        $"{Words[Label.Target]}  ◆ {Math.Min(Game.Collected, Game.GemGoal)} / {Game.GemGoal}   ·   " : "") +
+        $"{Words[Label.Lines]}  {Game.Lines}" +
         (Game.LineGoal > 0 ? $" / {Game.LineGoal}" : "") +
         (Game.Streak > 1 ? $"   ·   {Words[Label.Streak]}  {Game.Streak}" : "");
     public override bool Busy => watch.IsRunning;
@@ -75,7 +82,7 @@ internal sealed class BlocksBoard : Board
         return image;
     }
 
-    private static Drawing Block(string light, string main, string shade) => Picture(dc =>
+    private static Drawing Block(string light, string main, string shade, string carving) => Picture(dc =>
     {
         dc.DrawRoundedRectangle(UI.Ink(shade), new Pen(Shadow, 2), new Rect(2, 3, 76, 75), 10, 10);
         dc.DrawRoundedRectangle(Fade(light, main), null, new Rect(2, 1, 76, 72), 10, 10);
@@ -84,6 +91,13 @@ internal sealed class BlocksBoard : Board
         dc.DrawGeometry(UI.Ink("#2E250051"), null, Geometry.Parse("M76,8 L66,16 V58 L76,67Z"));
         dc.DrawGeometry(UI.Ink("#34050A39"), null, Geometry.Parse("M5,68 L15,58 H65 L75,68 Q73,73 66,73 H14 Q7,73 5,68Z"));
         dc.DrawRoundedRectangle(Fade(light, main), new Pen(Gleam, .9), new Rect(12, 11, 56, 50), 6, 6);
+        var glyph = Geometry.Parse(carving);
+        dc.PushTransform(new TranslateTransform(0, 2));
+        dc.DrawGeometry(null, new Pen(Gleam, 4), glyph);
+        dc.Pop();
+        dc.PushOpacity(.58);
+        dc.DrawGeometry(null, new Pen(UI.Ink(shade), 4) { LineJoin = PenLineJoin.Round }, glyph);
+        dc.Pop();
         dc.DrawGeometry(null, new Pen(UI.Ink("#D3FFFFFF"), 2.4), Geometry.Parse("M8,18 V13 Q8,6 16,6 H30"));
     });
 
@@ -123,17 +137,18 @@ internal sealed class BlocksBoard : Board
         dc.Pop();
     }
 
-    private static Point At(int index) => new(Left + index % N * Cell, Top + index / N * Cell);
-    private static Rect TrayBox(int i) => new(988, 18 + i * 182, 414, 166);
-    private static int HitCell(Point p) => p.X < Left || p.X >= Field.Right || p.Y < Top || p.Y >= Field.Bottom
+    private Point At(int index) => new(Left + index % N * Cell, Top + index / N * Cell);
+    private Rect TrayBox(int i) => Game.Next == null ? new(988, 18 + i * 182, 414, 166) :
+        new(988, 122 + i * 150, 414, 136);
+    private int HitCell(Point p) => p.X < Left || p.X >= Field.Right || p.Y < Top || p.Y >= Field.Bottom
         ? -1 : (int)((p.Y - Top) / Cell) * N + (int)((p.X - Left) / Cell);
     private int HitTray(Point p) => Enumerable.Range(0, 3).FirstOrDefault(i =>
         Game.Slot(i) != null && TrayBox(i).Contains(p), -1);
 
-    private static (Point Start, double Size) TrayPosition(int slot, Blocks.Piece piece)
+    private (Point Start, double Size) TrayPosition(int slot, Blocks.Piece piece)
     {
         var area = TrayBox(slot);
-        double step = Math.Min(63, Math.Min(138d / piece.Height, 296d / piece.Width));
+        double step = Math.Min(63, Math.Min((area.Height - 22) / piece.Height, 296d / piece.Width));
         return (new Point(area.X + (area.Width - piece.Width * step) / 2,
             area.Y + (area.Height - piece.Height * step) / 2), step);
     }
@@ -143,7 +158,7 @@ internal sealed class BlocksBoard : Board
         for (int i = 0; i < piece.Cells.Count; i++)
         {
             int offset = piece.Cells[i];
-            var p = origin + new Vector(offset % N * step, offset / N * step);
+            var p = origin + new Vector(offset % piece.Stride * step, offset / piece.Stride * step);
             Paint(dc, p, step, piece.Color, i == piece.GemIndex);
             if (outline != null)
                 dc.DrawRoundedRectangle(outline == Bad ? UI.Ink("#A3D1023E") : null, new Pen(outline, 3.5),
@@ -155,11 +170,12 @@ internal sealed class BlocksBoard : Board
     {
         var frame = Rect.Inflate(Field, 12, 12);
         dc.DrawRoundedRectangle(Shadow, null, Rect.Offset(frame, 0, 7), 20, 20);
-        dc.DrawRoundedRectangle(Recess, new Pen(Rim, 2), frame, 20, 20);
+        dc.DrawRoundedRectangle(Frame, new Pen(Rim, 2), frame, 20, 20);
+        dc.DrawRoundedRectangle(Recess, new Pen(Shadow, 3), Rect.Inflate(Field, 3, 3), 9, 9);
         for (int i = 0; i < N * N; i++)
         {
             var p = At(i);
-            dc.DrawRoundedRectangle(Well, new Pen(Edge, 1.4), new Rect(p.X + 2, p.Y + 2, Cell - 4, Cell - 4), 9, 9);
+            dc.DrawRoundedRectangle(Well, new Pen(Edge, 1.4), new Rect(p.X + 2, p.Y + 2, Cell - 4, Cell - 4), 5, 5);
             if (Game.Grid[i] != 0 && (!Busy || watch.ElapsedMilliseconds >= fallTime))
                 Paint(dc, p, Cell, Game.Grid[i], Game.Gems[i]);
         }
@@ -200,6 +216,13 @@ internal sealed class BlocksBoard : Board
 
     private void DrawRack(DrawingContext dc)
     {
+        if (Game.Next is Blocks.Piece next)
+        {
+            dc.DrawRoundedRectangle(Dark, new Pen(Frame, 2), new Rect(988, 14, 414, 94), 17, 17);
+            Center(dc, Words[Label.Next], 1087, 61, 26, Slate);
+            double step = Math.Min(38, 78d / next.Height);
+            Shape(dc, next, new Point(1283 - next.Width * step / 2, 61 - next.Height * step / 2), step);
+        }
         for (int i = 0; i < 3; i++)
         {
             var rect = TrayBox(i);
@@ -217,6 +240,7 @@ internal sealed class BlocksBoard : Board
             if (dragging && active) dc.Pop();
         }
 
+        dc.DrawRoundedRectangle(Dark, new Pen(Frame, 2), new Rect(988, 570, 414, 64), 17, 17);
         for (int i = 0; i < Blocks.PowerCost; i++)
         {
             var p = new Point(1033 + i * 61, 601);

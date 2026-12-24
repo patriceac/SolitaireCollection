@@ -28,7 +28,8 @@ public enum Label
     Deal, Pass, Target, Lines, Matches, Misses, Pieces, Cards, Remaining, Recycle, StockEmpty,
     ShowSolution, FinishHint, ChooseGame, NoStats, ResumePrompt, NewBest, Version,
     ClassicSolitaire, Swap, Reserve, WonToday, Practice, NoHint,
-    MinesRemaining, FlagMode, MineHit, TimeUp, InProgress, FindWords
+    MinesRemaining, FlagMode, MineHit, TimeUp, InProgress, FindWords, Shots, UndoAll, Next, Edges, Level,
+    Winnable, RandomDeal, Solver, SolvedIn, NoLine
 }
 
 public sealed class Words
@@ -81,6 +82,16 @@ public sealed class Words
         [Label.Resume] = new("Resume", "Reprendre", "Reanudar"),
         [Label.Restart] = new("Restart", "Recommencer", "Reiniciar"),
         [Label.Undo] = new("Undo", "Annuler", "Deshacer"),
+        [Label.UndoAll] = new("Undo all", "Tout annuler", "Deshacer todo"),
+        [Label.Winnable] = new("Winnable deal", "Partie gagnable", "Partida con solución"),
+        [Label.RandomDeal] = new("Random deal", "Partie aléatoire", "Partida aleatoria"),
+        [Label.Solver] = new("Solver", "Solveur", "Solucionador"),
+        [Label.SolvedIn] = new("Winning line · {0} moves", "Solution en {0} coups", "Solución en {0} movimientos"),
+        [Label.NoLine] = new("No winning line found", "Aucune solution trouvée", "No se encontró una solución"),
+        [Label.Shots] = new("Shots", "Tirs", "Tiros"),
+        [Label.Next] = new("Next", "Suivante", "Siguiente"),
+        [Label.Level] = new("Level", "Niveau", "Nivel"),
+        [Label.Edges] = new("Edges", "Bords", "Bordes"),
         [Label.Redo] = new("Redo", "Rétablir", "Rehacer"),
         [Label.Hint] = new("Hint", "Indice", "Pista"),
         [Label.NoHint] = new("No hint available", "Aucun indice disponible", "No hay pistas disponibles"),
@@ -176,17 +187,17 @@ public sealed class Words
     private static readonly Dictionary<GameKind, Translation> Instructions = new()
     {
         [GameKind.GemDrop] = new(
-            "Select a group of at least two gems of the same color touching along an edge. Break all the adjacent stone blocks before you run out of moves. Groups of 4, 6 or 8 create stronger special gems. Select a special gem to activate it. Collect the mission color to earn a fireball, then select the launcher and a target.",
-            "Sélectionne au moins deux gemmes de même couleur qui se touchent par un côté. Brise tous les blocs de pierre voisins avant d’épuiser tes coups. Les groupes de 4, 6 ou 8 créent des gemmes spéciales de plus en plus puissantes. Clique dessus pour les activer. Récolte la couleur demandée pour gagner une boule de feu, puis choisis le lanceur et une cible.",
-            "Selecciona un grupo de al menos dos gemas del mismo color unidas por un lado. Rompe todos los bloques de piedra adyacentes antes de agotar tus movimientos. Los grupos de 4, 6 u 8 crean gemas especiales cada vez más potentes. Tócalas para activarlas. Recoge el color de la misión para ganar una bola de fuego y elige el lanzador y un objetivo."),
+            "Tap two or more gems of one color that share an edge. Break nearby obstacles before moves run out. Groups of 4, 6 or 8 create special gems. In Classic, collect 50 target gems for 20 moves and activate 10 specials for a fireball. In the other modes the color goal earns a fireball. Select the launcher, then a target.",
+            "Sélectionne au moins deux gemmes de même couleur qui se touchent par un côté. Brise les obstacles voisins avant d’épuiser tes coups. Les groupes de 4, 6 ou 8 créent des gemmes spéciales. En classique, collecte 50 gemmes de la couleur demandée pour gagner 20 coups et active 10 gemmes spéciales pour gagner une boule de feu. Ailleurs, la couleur demandée rapporte une boule de feu. Choisis le lanceur, puis une cible.",
+            "Toca dos o más gemas del mismo color unidas por un lado. Rompe los obstáculos cercanos antes de agotar los movimientos. Los grupos de 4, 6 u 8 crean gemas especiales. En el modo clásico, recoge 50 gemas del color indicado para ganar 20 movimientos y activa 10 gemas especiales para ganar una bola de fuego. En los otros modos, la meta de color da una bola de fuego. Elige el lanzador y un objetivo."),
         [GameKind.Mahjong3D] = new(
-            "Use the arrows to rotate the tower. Match cubes with the same symbol and two adjoining sides open. Make quick matches to build a multiplier. Clocks add time and gold pairs turn other cubes into bonuses. Clear the tower before time runs out.",
-            "Fais pivoter la tour avec les flèches. Associe deux cubes qui portent le même symbole et dont deux côtés adjacents sont libres. Enchaîne les paires pour multiplier tes points. Les horloges ajoutent du temps et les paires dorées transforment d’autres cubes en bonus. Vide la tour avant la fin du temps imparti.",
-            "Gira la torre con las flechas. Une cubos con el mismo símbolo y dos lados contiguos libres. Encadena parejas para multiplicar los puntos. Los relojes añaden tiempo y las parejas doradas convierten otros cubos en bonificaciones. Despeja la torre antes de que se agote el tiempo."),
+            "Drag or use the arrows or A and D to rotate. Match cubes with the same symbol and two adjacent sides free. Quick matches multiply your score. Clear five towers on one clock, starting at 3 minutes 30 seconds. Gold pairs add 10 seconds. In single towers, clocks add time and gold pairs turn other cubes into bonuses.",
+            "Fais pivoter la tour avec la souris, les flèches ou les touches A et D. Associe deux cubes de même symbole ayant deux côtés voisins libres. Enchaîne les paires pour multiplier tes points. Vide cinq tours en 3 min 30 s. Les paires dorées ajoutent 10 s. En tour unique, les horloges ajoutent du temps et les paires dorées transforment d’autres cubes en bonus.",
+            "Arrastra o usa las flechas o las teclas A y D para girar. Une cubos con el mismo símbolo y dos lados contiguos libres. Encadena parejas para multiplicar los puntos. Despeja cinco torres en 3 min 30 s. Las parejas doradas suman 10 s. En una sola torre, los relojes añaden tiempo y las parejas doradas convierten otros cubos en bonificaciones."),
         [GameKind.WordGames] = new(
-            "Find eight different words of 3 to 8 letters. In Word Paths, trace neighboring letters in any direction, including diagonals. In Word Twister, use the rack in any order. Use each tile only once per word. In Crosswords, select a clue and fill in the answer. Accents are optional.",
-            "Trouve huit mots différents de 3 à 8 lettres. Dans Mots reliés, relie des lettres voisines dans toutes les directions, même en diagonale. Dans Anagrammes, utilise les lettres dans l’ordre de ton choix. Chaque lettre ne sert qu’une fois par mot. Dans Mots croisés, choisis une définition et saisis la réponse. Les accents sont facultatifs.",
-            "Encuentra ocho palabras distintas de 3 a 8 letras. En Palabras enlazadas, une letras vecinas en cualquier dirección, incluso en diagonal. En Anagramas, usa las letras en cualquier orden. Usa cada ficha una sola vez por palabra. En Crucigramas, elige una pista y escribe la respuesta. Las tildes son opcionales."),
+            "Find eight words of 3 to 8 letters. Use each tile once per word. In Word Paths, drag across neighboring letters, including diagonals. The corner numbers give their points. Rotate with Ctrl+R. In Word Twister, use the rack in any order. In Crosswords, select a clue and type the answer. Accents are optional.",
+            "Trouve huit mots de 3 à 8 lettres. Utilise chaque tuile une seule fois par mot. Dans Mots reliés, relie des lettres voisines, même en diagonale. Le chiffre en haut de chaque tuile indique sa valeur. Ctrl+R fait pivoter la grille. Dans Anagrammes, utilise les lettres dans l’ordre de ton choix. Dans Mots croisés, choisis une définition et saisis la réponse. Les accents sont facultatifs.",
+            "Encuentra ocho palabras de 3 a 8 letras. Usa cada ficha una sola vez por palabra. En Palabras enlazadas, arrastra por letras vecinas, incluso en diagonal. El número de cada ficha indica su valor. Gira con Ctrl+R. En Anagramas, usa las letras en cualquier orden. En Crucigramas, elige una pista y escribe la respuesta. Las tildes son opcionales."),
         [GameKind.Minesweeper] = new(
             "Reveal every safe square. Each number counts mines in the eight surrounding squares. Right-click or use flag mode to mark a suspected mine. Click a number again to open its neighbors once you have placed the matching number of flags. A wrong flag can expose a mine.",
             "Découvre toutes les cases sans mine. Chaque chiffre indique le nombre de mines dans les huit cases voisines. Un clic droit ou le mode drapeau permet de signaler une mine. Clique à nouveau sur un chiffre quand tu as placé le bon nombre de drapeaux pour ouvrir les cases voisines. Un drapeau mal placé peut faire exploser une mine.",
@@ -204,9 +215,9 @@ public sealed class Words
             "Monte chaque couleur de l’as au roi. Dans les colonnes, descends en alternant rouge et noir. Chaque case libre peut accueillir une carte. Plus tu libères de cases et de colonnes, plus les suites que tu peux déplacer sont longues.",
             "Completa cada palo del as al rey. Ordena las columnas de mayor a menor alternando rojo y negro. Cada celda libre admite una carta. Cuantas más celdas y columnas vacías tengas, más cartas podrás mover juntas."),
         [GameKind.Pyramid] = new(
-            "Pair uncovered cards that add up to 13. An ace is 1, a jack is 11 and a queen is 12. Remove a king on its own. You can draw through the stock three times. Clear the pyramid to win.",
-            "Associe deux cartes dégagées dont la somme fait 13. L’as vaut 1, le valet 11 et la dame 12. Retire chaque roi seul. Tu peux parcourir la pioche trois fois. Vide la pyramide pour gagner.",
-            "Empareja cartas libres que sumen 13. El as vale 1, la jota 11 y la reina 12. Retira los reyes solos. Puedes recorrer el mazo tres veces. Vacía la pirámide para ganar."),
+            "Pair free cards totaling 13, including the face-up stock and waste cards. Remove a king on its own. Select the arrow or press Space to move the stock card to the waste. Clear the pyramid within three passes.",
+            "Associe deux cartes libres qui font 13, y compris les cartes visibles de la pioche et de la défausse. Un roi se retire seul. Clique sur la flèche ou appuie sur Espace pour défausser la carte de la pioche. Vide la pyramide en trois passages maximum.",
+            "Empareja cartas libres que sumen 13, incluidas las cartas visibles del mazo y del descarte. Retira cada rey solo. Pulsa la flecha o la barra espaciadora para descartar la carta del mazo. Vacía la pirámide en tres pasadas como máximo."),
         [GameKind.TriPeaks] = new(
             "Choose an uncovered card one rank above or below the face-up card. Aces connect to both kings and twos. Draw a new card when stuck. Clear all three peaks before the stock runs out.",
             "Choisis une carte dégagée juste au-dessus ou au-dessous de la carte visible en valeur. L’as se joue sur le roi ou le deux. Si tu es bloqué, pioche. Vide les trois sommets avant d’épuiser la pioche.",
@@ -216,25 +227,25 @@ public sealed class Words
             "Associe deux tuiles identiques. Une tuile est libre si rien ne la recouvre et si son côté gauche ou droit est dégagé. Deux fleurs ou deux saisons forment aussi une paire. Si tu n’as plus de paire, mélange les tuiles.",
             "Empareja dos fichas iguales. Una ficha está libre si no tiene otra encima y su lado izquierdo o derecho está despejado. También puedes unir dos flores o dos estaciones distintas. Mezcla las fichas si te quedas sin parejas."),
         [GameKind.Bubble] = new(
-            "Aim and shoot to connect three or more bubbles of one color. Shots bounce off the walls. Choose a bubble from the launcher to swap colors. Bubbles cut off from the ceiling fall away. Clear the board before it reaches the line.",
-            "Vise et tire pour réunir au moins trois bulles de même couleur. Les tirs rebondissent sur les parois. Choisis une bulle dans le lanceur pour changer de couleur. Les bulles qui ne sont plus reliées au plafond tombent. Vide le plateau avant que les bulles n’atteignent la ligne.",
-            "Apunta y dispara para unir al menos tres burbujas del mismo color. Los tiros rebotan en las paredes. Elige otra burbuja del lanzador para cambiar de color. Las que quedan desconectadas del techo caen. Despeja el tablero antes de que lleguen a la línea."),
+            "Connect three or more bubbles of one color. Bounce shots off walls or swap colors at the launcher. Detached groups fall. In Classic, start with 60 shots and earn 10 more for every 50 bubbles matched. In other modes, misses add rows. Clear the board before bubbles reach the line.",
+            "Réunis au moins trois bulles de même couleur. Utilise les rebonds et change de couleur au lanceur. Les groupes détachés tombent. En classique, tu as 60 tirs et tu en gagnes 10 par tranche de 50 bulles associées. Ailleurs, les tirs ratés ajoutent des rangées. Vide le plateau avant la ligne.",
+            "Une tres o más burbujas del mismo color. Usa los rebotes o cambia de color en el lanzador. Los grupos sueltos caen. En el modo clásico tienes 60 tiros y ganas 10 por cada 50 burbujas combinadas. En otros modos, los fallos añaden filas. Despeja el tablero antes de llegar a la línea."),
         [GameKind.Jewel] = new(
-            "Swap neighboring jewels or slide one into a gap to line up three or more of the same kind. The other jewels stay in place. Select a bonus jewel to place it anywhere it completes a match. Reach the goal to win.",
-            "Échange deux joyaux voisins ou glisse un joyau dans une case vide pour en aligner au moins trois identiques. Les autres restent en place. Choisis un joyau bonus et pose-le où tu veux pour compléter un alignement. Atteins l’objectif pour gagner.",
-            "Intercambia dos joyas contiguas o desliza una a un hueco para alinear al menos tres iguales. Las demás no se mueven. Elige una joya de reserva y colócala donde complete una línea. Alcanza el objetivo para ganar."),
+            "Swap neighbors to line up at least three matching jewels. In Classic, collect eight of each target color as new jewels fall. In other modes, slide jewels into gaps to reach the total. Place a bonus jewel anywhere it completes a match.",
+            "Échange deux joyaux voisins pour en aligner au moins trois identiques. En classique, récupère huit joyaux de chaque couleur demandée pendant que le plateau se remplit. Dans les autres modes, utilise les cases vides pour atteindre le total. Place un bonus là où il complète un alignement.",
+            "Intercambia joyas vecinas para alinear al menos tres iguales. En el modo clásico recoge ocho de cada color indicado mientras caen nuevas joyas. En otros modos usa los huecos para alcanzar el total. Coloca una joya de reserva donde complete una línea."),
         [GameKind.GravityBlocks] = new(
-            "Place the shapes to complete rows and columns. Clear blue gems to charge gravity, then use it to drop the blocks. Stone blocks need several hits. Keep going until no shape fits.",
-            "Pose les formes pour remplir des lignes et des colonnes. Retire des gemmes bleues pour charger la gravité, puis active-la pour faire tomber les blocs. Les pierres résistent à plusieurs coups. Continue tant que tu peux poser une forme.",
-            "Coloca las piezas para completar filas y columnas. Elimina gemas azules para cargar la gravedad y actívala para dejar caer los bloques. Las piedras resisten varios golpes. Sigue hasta que no quepa ninguna pieza."),
+            "Place shapes to complete rows and columns. Clear gems to charge gravity, then activate it to drop the blocks. Collect ten gems to win Classic. In other modes, keep going until no shape fits. Stones need several hits.",
+            "Pose les formes pour remplir des lignes et des colonnes. Récolte des gemmes pour charger la gravité, puis active-la pour faire tomber les blocs. En classique, récupère dix gemmes pour gagner. Sinon, joue tant qu’une forme peut être posée. Les pierres résistent à plusieurs coups.",
+            "Coloca piezas para completar filas y columnas. Recoge gemas para cargar la gravedad y actívala para dejar caer los bloques. Consigue diez gemas para ganar en el modo clásico. En otros modos, sigue hasta que no quepa ninguna pieza. Las piedras resisten varios golpes."),
         [GameKind.Sudoku] = new(
-            "Fill each row, column and 3 × 3 box with the digits 1 to 9, using each digit once. Select a square, then type a digit or choose one on the board. Use notes to mark possible answers.",
-            "Place les chiffres de 1 à 9 une seule fois dans chaque ligne, chaque colonne et chaque carré de 3 × 3. Sélectionne une case, puis saisis un chiffre au clavier ou choisis-le à l’écran. Utilise les notes pour indiquer les possibilités.",
-            "Completa cada fila, columna y cuadro de 3 × 3 con los números del 1 al 9 sin repetir ninguno. Elige una casilla y escribe el número o selecciónalo en pantalla. Usa las notas para anotar posibles respuestas."),
+            "Use the digits 1 to 9 once per row, column and outlined region. In Irregular, follow the heavy lines instead of 3 × 3 boxes. Select a square and type or tap a digit. Use notes to mark possible answers. Each key shows how many of that digit remain.",
+            "Place les chiffres de 1 à 9 une fois par ligne, colonne et région. En mode irrégulier, les traits épais délimitent les régions. Choisis une case et saisis un chiffre au clavier ou à l’écran. Note les possibilités au crayon. Chaque touche indique combien de fois il reste à placer le chiffre.",
+            "Usa los números del 1 al 9 una vez por fila, columna y región. En el modo irregular, las líneas gruesas delimitan las regiones. Elige una casilla y pulsa un número. Usa las notas para anotar posibilidades. Cada tecla indica cuántas veces queda por colocar ese número."),
         [GameKind.Jigsaw] = new(
-            "Drag pieces into the frame or join matching edges outside it. Connected pieces move together. A piece locks when you place it correctly. Use Preview to see the picture.",
-            "Fais glisser les pièces dans le cadre ou assemble-les à côté. Les pièces emboîtées se déplacent ensemble. Une pièce bien placée reste en place. Utilise le modèle pour voir l’image.",
-            "Arrastra las piezas al marco o une los bordes que encajen fuera de él. Las piezas unidas se mueven juntas. Cada pieza se fija al llegar a su sitio. Usa la vista previa para ver la imagen.")
+            "Choose a picture and a piece count. The square puzzle uses the center of the picture. Drag pieces into the frame or join them outside it. Connected pieces move together. Edges shows loose border groups and pieces already in place. Preview shows the finished picture.",
+            "Choisis une image et le nombre de pièces. Le puzzle carré utilise le centre de l’image. Fais glisser les pièces dans le cadre ou assemble-les à côté. Les groupes se déplacent ensemble. Bords affiche les groupes du contour et les pièces déjà placées. Modèle montre l’image finale.",
+            "Elige una imagen y la cantidad de piezas. El rompecabezas cuadrado usa el centro de la imagen. Arrastra las piezas al marco o únelas fuera de él. Las piezas unidas se mueven juntas. Bordes muestra los grupos del contorno y las piezas ya colocadas. Vista previa muestra la imagen final.")
     };
 
     private static readonly Translation[] Levels =
@@ -243,11 +254,18 @@ public sealed class Words
     ];
     private static readonly Dictionary<GameKind, Translation[]> Modes = new()
     {
+        [GameKind.Bubble] = [.. Levels, new("Classic · 60 shots", "Classique · 60 tirs", "Clásico · 60 tiros")],
+        [GameKind.Sudoku] = [.. Levels, new("Irregular", "Irrégulier", "Irregular")],
+        [GameKind.Jewel] = [.. Levels, new("Classic · Cascades", "Classique · Cascades", "Clásico · Cascadas")],
+        [GameKind.GravityBlocks] = [.. Levels, new("Classic · 10 × 10", "Classique · 10 × 10", "Clásico · 10 × 10")],
+        [GameKind.GemDrop] = [.. Levels, new("Classic · 11 × 14", "Classique · 11 × 14", "Clásico · 11 × 14")],
+        [GameKind.Mahjong3D] = [.. Levels, new("5 levels · 03:30", "5 niveaux · 03:30", "5 niveles · 03:30")],
         [GameKind.WordGames] = [new("Word Paths", "Mots reliés", "Palabras enlazadas"),
             new("Word Twister", "Anagrammes", "Anagramas"), new("Crosswords", "Mots croisés", "Crucigramas")],
         [GameKind.Minesweeper] = [new("Easy · 9 × 9", "Facile · 9 × 9", "Fácil · 9 × 9"),
             new("Medium · 16 × 16", "Moyen · 16 × 16", "Medio · 16 × 16"),
-            new("Hard · 30 × 16", "Difficile · 30 × 16", "Difícil · 30 × 16")],
+            new("Expert · 30 × 16", "Expert · 30 × 16", "Experto · 30 × 16"),
+            new("Classic · 8 × 8", "Classique · 8 × 8", "Clásico · 8 × 8")],
         [GameKind.Klondike] = [new("Draw 1", "Tirage d’une carte", "Robar 1 carta"),
             new("Draw 3", "Tirage de 3 cartes", "Robar 3 cartas"),
             new("Vegas · Draw 1", "Vegas · 1 carte", "Vegas · 1 carta"),
@@ -262,6 +280,6 @@ public sealed class Words
         [GameKind.Mahjong] = [new("Terrace", "Terrasse", "Terraza"), new("Wings", "Ailes", "Alas"),
             new("Lantern", "Lanterne", "Farol")],
         [GameKind.Jigsaw] = [new("12 pieces", "12 pièces", "12 piezas"), new("24 pieces", "24 pièces", "24 piezas"),
-            new("54 pieces", "54 pièces", "54 piezas")]
+            new("54 pieces", "54 pièces", "54 piezas"), new("49 pieces · Square", "49 pièces · Carré", "49 piezas · Cuadrado")]
     };
 }

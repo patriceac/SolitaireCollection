@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
@@ -32,9 +31,9 @@ internal sealed class ColumnsBoard : Board
     {
         (columns, stock, width, pitch) = Round switch
         {
-            Klondike => (7, Klondike.Stock, 161d, 204d),
-            FreeCell => (8, -1, 147d, 183d),
-            _ => (10, Spider.Stock, 128.8, 154d)
+            Klondike => (7, Klondike.Stock, 124d, 158d),
+            FreeCell => (8, -1, 131d, 181d),
+            _ => (10, Spider.Stock, 131d, 161d)
         };
         height = width / CardArt.Aspect;
         layout = Layout();
@@ -53,9 +52,10 @@ internal sealed class ColumnsBoard : Board
     public override string Status => Round switch
     {
         Spider when blockedDeal => Words[Label.EmptyColumn],
-        Spider s => $"{Words[Label.Complete]} {s.CompletedRuns} / 8",
+        Spider s => $"{Words[Label.Complete]} {s.CompletedRuns} / 8   ·   {Words[Label.Remaining]} {Pile(stock).Count / 10}",
         FreeCell f => $"{Words[Label.Remaining]} {52 - Enumerable.Range(12, 4).Sum(i => f.Pile(i).Count)}",
-        Klondike k => $"{Words[Label.Pass]} {k.Passes + 1}" + (k.Vegas ? $" / {k.DrawCount}" : ""),
+        Klondike k => $"{Words[Label.Pass]} {k.Passes + 1}" + (k.Vegas ? $" / {k.DrawCount}" : "") +
+            $"   ·   {Words[Label.Cards]} {Pile(stock).Count}",
         _ => ""
     };
 
@@ -97,57 +97,66 @@ internal sealed class ColumnsBoard : Board
         _ => ((Spider)Round).Tap(tile.Id, tile.Index)
     };
 
-    private Rect Row(int col, double y = 14) =>
-        new(800 + (col - (columns - 1) * .5) * pitch - width / 2, y, width, height);
+    private Rect Row(int col, double y = 8, double shift = 0) =>
+        new(800 + (col - (columns - 1) * .5) * pitch - width / 2 + shift, y, width, height);
+
+    private Rect StockBox => Round is Spider ? Row(9, 752 - height) : Row(0);
 
     private List<Tile> Layout(Tile? lift = null)
     {
         var tiles = new List<Tile>(64);
         int Count(int id, int count) => lift?.Id == id ? lift.Value.Index : count;
-        void Top(int id, int col, string label = "")
+        void Top(int id, int col, string label = "", double shift = 0)
         {
             var cards = Pile(id);
             int n = Count(id, cards.Count);
-            tiles.Add(n == 0 ? new(id, -1, Row(col), Empty: label) : new(id, n - 1, Row(col), cards[n - 1]));
+            var box = Row(col, shift: shift);
+            tiles.Add(n == 0 ? new(id, -1, box, Empty: label) : new(id, n - 1, box, cards[n - 1]));
         }
         if (stock >= 0)
         {
             int n = Pile(stock).Count;
-            tiles.Add(new(stock, n - 1, Row(0), Empty: n > 0 ? null : Legal(new(stock)) ? "↻" : "×"));
+            if (n > 0 || Round is Klondike)
+                tiles.Add(new(stock, n - 1, StockBox, Empty: n > 0 ? null : Legal(new(stock)) ? "↻" : "×"));
         }
         if (Round is Klondike k)
         {
             var waste = k.Pile(Klondike.Waste);
             int n = Count(Klondike.Waste, waste.Count), first = Math.Max(0, n - k.DrawCount);
-            if (n == 0) tiles.Add(new(Klondike.Waste, -1, Row(1), Empty: ""));
             for (int i = first; i < n; i++)
                 tiles.Add(new(Klondike.Waste, i, Rect.Offset(Row(1), (i - first) * width * .27, 0), waste[i]));
-            for (int i = 0; i < 4; i++) Top(Klondike.Foundation + i, 3 + i, Suits[i].ToString());
+            for (int i = 0; i < 4; i++) Top(Klondike.Foundation + i, 3 + i);
         }
         else if (Round is FreeCell)
         {
-            for (int i = 0; i < 4; i++) Top(FreeCell.Cell + i, i);
-            for (int i = 0; i < 4; i++) Top(FreeCell.Foundation + i, 4 + i, Suits[i].ToString());
+            ReadOnlySpan<Suit> order = [Suit.Hearts, Suit.Clubs, Suit.Diamonds, Suit.Spades];
+            for (int i = 0; i < 4; i++)
+            {
+                Top(FreeCell.Cell + i, i, shift: -50);
+                int suit = (int)order[i];
+                Top(FreeCell.Foundation + suit, 4 + i, Suits[suit].ToString(), 50);
+            }
         }
         else if (Round is Spider spider)
         {
             var done = spider.Completed;
-            for (int i = 0; i < 8; i++)
-                tiles.Add(i < done.Count ? new(-2, i, Row(2 + i), new Card(done[i], 13))
-                    : new(-2, i, Row(2 + i), Empty: "K"));
+            for (int i = 0; i < done.Count; i++)
+                tiles.Add(new(-2, i, Row(0, 752 - height, i * width * .30), new Card(done[i], 13)));
         }
 
         for (int id = 0; id < columns; id++)
         {
             var cards = Pile(id);
             int n = Count(id, cards.Count);
-            var box = Row(id, height + 38);
+            var box = Row(id, Round is Spider ? 8 : height + (Round is Klondike ? 58 : 41));
             if (n == 0) { tiles.Add(new(id, -1, box, Empty: Round is Klondike ? "K" : "")); continue; }
             int hidden = Round switch { Klondike g => g.Hidden(id), Spider s => s.Hidden(id), _ => 0 };
-            double space = 742 - box.Bottom;
+            double space = 752 - box.Bottom;
+            if (Round is Spider web && (web.CompletedRuns > 0 && id < 3 || Pile(stock).Count > 0 && id >= 8))
+                space -= height + 16;
             int open = Math.Max(0, cards.Count - hidden - 1);
-            double step = Math.Min(width * .36, (space - hidden * width * .065) / Math.Max(1, open));
-            double backStep = Math.Min(width * .11, (space - step * open) / Math.Max(1, hidden));
+            double step = Math.Min(width * .38, (space - hidden * width * .075) / Math.Max(1, open));
+            double backStep = Math.Min(width * (Round is Spider ? .16 : .13), (space - step * open) / Math.Max(1, hidden));
             for (int i = 0; i < n; i++)
             {
                 double gap = i < hidden ? backStep : step;
@@ -167,7 +176,7 @@ internal sealed class ColumnsBoard : Board
             var tile = layout[i];
             if (tile.Id < 0) continue;
             var area = tile.Box;
-            if (tile.Id == stock) area.Width += Spread;
+            if (tile.Id == stock) { area.X -= Spread; area.Width += Spread; }
             if (area.Contains(point)) return tile;
         }
         return null;
@@ -210,7 +219,7 @@ internal sealed class ColumnsBoard : Board
                 double ease = 1 - Math.Pow(1 - t, 3);
                 var target = flight.Target;
                 var box = Rect.Offset(target.Box, (flight.Start.TopLeft - target.Box.TopLeft) * (1 - ease));
-                box.Offset(0, -Math.Sin(t * Math.PI) * 9);
+                if (flight.Start != target.Box) box.Offset(0, -Math.Sin(t * Math.PI) * 9);
                 if (flight.Flip)
                 {
                     double w = width * Math.Max(.05, Math.Abs(Math.Cos(Math.PI * t)));
@@ -248,15 +257,8 @@ internal sealed class ColumnsBoard : Board
             int count = spider ? (tile.Index + 1) / 10 : tile.Index + 1;
             int layers = spider ? count - 1 : Math.Min(3, (count - 1) / 5);
             for (int i = layers; i > 0; i--)
-                CardArt.Draw(dc, Rect.Offset(tile.Box, spider ? i * width * .225 : -i * 2, spider ? 0 : i * 1.2), null);
+                CardArt.Draw(dc, Rect.Offset(tile.Box, spider ? -i * width * .225 : -i * 2, spider ? 0 : i * 1.2), null);
             CardArt.Draw(dc, tile.Box, null, lit);
-            var center = new Point(tile.Box.Left + width / 2, tile.Box.Bottom - 11);
-            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(10, 40, 85)),
-                new Pen(new SolidColorBrush(Color.FromRgb(148, 212, 255)), 1.6),
-                new Rect(center.X - 23, center.Y - 15, 46, 30), 15, 15);
-            var text = new FormattedText(count.ToString(CultureInfo.CurrentCulture), CultureInfo.CurrentCulture,
-                FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 19, Brushes.White, 1);
-            dc.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2 - 1));
         }
         else if (tile.Strip > 0 && tile.Face is Card card) CardArt.Stack(dc, tile.Box, card, tile.Strip, lit);
         else CardArt.Draw(dc, tile.Box, tile.Face, lit);
@@ -281,7 +283,7 @@ internal sealed class ColumnsBoard : Board
                 if (Round is Klondike && tile.Id != Klondike.Waste ||
                     Round is Spider && (tile.Id >= columns || tile.Strip > 0)) continue;
                 if (before.Any(t => t.Id == tile.Id && t.Index >= tile.Index)) continue;
-                origin = Row(0);
+                origin = StockBox;
             }
             else
             {
@@ -294,6 +296,15 @@ internal sealed class ColumnsBoard : Board
         }
         if (flights.Count == 0) { finishing = false; return; }
         backdrop = layout.Where(t => !destinations.Contains(t.Id)).Concat(before.Where(t => destinations.Contains(t.Id))).ToList();
+        // Turn over the card under the departing stack while the stack is in flight.
+        int reveal = backdrop.FindIndex(t => t.Id == move.From && t.Face != null && t.Strip == 0 &&
+            before.Any(old => old.Id == t.Id && old.Index == t.Index && old.Face == null));
+        if (reveal >= 0)
+        {
+            var card = backdrop[reveal];
+            backdrop.RemoveAt(reveal);
+            flights.Insert(0, new(card, card.Box, 0, true));
+        }
         duration = (finishing ? 92 : 165) + flights[^1].Delay;
         watch.Restart();
         timer.Start();
@@ -334,8 +345,8 @@ internal sealed class ColumnsBoard : Board
             if (from.Id == stock) { Deal(); return; }
             if (Transfer(selected, to) is Play move) { MakeMove(move); return; }
             var tap = from.Face == null ? null : Tap(from);
-            if (SingleClick && tap is Play smart) { MakeMove(smart); return; }
-            selected = tap.HasValue && selected != from ? from : null;
+            if ((SingleClick || selected == from) && tap is Play smart) { MakeMove(smart); return; }
+            selected = tap.HasValue ? from : null;
         }
         pressed = null;
         dragging = false;

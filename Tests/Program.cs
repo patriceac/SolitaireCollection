@@ -10,6 +10,11 @@ static void Check(bool condition, string message)
 var game = new Klondike(42, 1);
 var stock = game.Pile(Klondike.Stock).ToArray();
 var draw = new Play(Klondike.Stock);
+var rewind = new Session(GameKind.Klondike, seed: 42);
+Check(rewind.TryPlay(draw) && rewind.TryPlay(draw), "Cannot test undo all without a deal.");
+rewind.UndoAll();
+Check(rewind.Moves == 0 && rewind.Redo() && rewind.Redo() && !rewind.CanRedo,
+      "Undo all must keep the original deal and allow every move to be redone.");
 Check(Enumerable.Range(0, 13).SelectMany(game.Pile).Distinct().Count() == 52 &&
       Enumerable.Range(0, 7).All(i => game.Pile(i).Count == i + 1 && game.Hidden(i) == i),
       "A deal must contain 52 distinct cards and one exposed card per column.");
@@ -35,6 +40,9 @@ PeakGameTests.Run();
 LogicGameTests.Run();
 JigsawTests.Run();
 BlocksTests.Run();
+BubbleTests.Run();
+JewelTests.Run();
+SudokuTests.Run();
 GemDropTests.Run();
 Mahjong3DTests.Run();
 WordGamesTests.Run();
@@ -68,10 +76,14 @@ Check(new Words(Language.Spanish, CultureInfo.GetCultureInfo("fr-FR"))[Label.New
     "An explicit language must override the system default.");
 
 var shelf = new Library();
+rewind.UndoAll();
+shelf.Keep(rewind);
+Check(Session.Restore(shelf.Pending(GameKind.Klondike)!).Redo(), "Undo all lost the saved redo history.");
 var puzzle = shelf.New(GameKind.Sudoku, 1);
 puzzle.TryPlay(puzzle.Round.Hint()!.Value);
 shelf.Keep(puzzle);
-var jigsaw = shelf.New(GameKind.Jigsaw, 0);
+var jigsaw = shelf.New(GameKind.Jigsaw, 0, picture: 2);
+Check((jigsaw.Seed & 3) == 2, "The selected picture must determine the puzzle image.");
 while (jigsaw.Round.Hint() is Play step) Check(jigsaw.TryPlay(step), "Jigsaw hint failed.");
 shelf.Keep(jigsaw);
 shelf.Keep(jigsaw);
@@ -96,6 +108,12 @@ foreach (var kind in Enum.GetValues<GameKind>())
 for (int option = 0; option < Session.Options(kind); option++)
 {
     var session = new Session(kind, option, seed: 171);
+    if (kind <= GameKind.TriPeaks)
+    {
+        var dealToSolve = shelf.New(kind, option);
+        Check(dealToSolve.SolutionLength() is > 0 && dealToSolve.Moves == 0,
+              $"Checking a winnable {kind} {option} must find a solution without playing it.");
+    }
     var opening = session.Round.Hint();
     Check(opening != null && session.TryPlay(opening.Value), $"{kind} has an invalid starting hint.");
     var expected = (session.Round.Hint(), session.Round.Score);

@@ -19,9 +19,24 @@ public sealed class WordGames : IRound
     public int Completed => Mode == Crossword ? Clues.Count(Solved) : found.Count;
     public int Score => Mode == Crossword
         ? 10 * Enumerable.Range(0, entries.Length).Count(i => entries[i] != '#' && entries[i] == solution[i])
-        : found.Sum(word => 10 * (word.Length - 2) * (word.Length - 2));
+        : found.Sum(Points);
     public bool IsWon => Completed == Goal;
     public bool IsLost => false;
+
+    public static int LetterValue(char letter) => letter switch
+    {
+        'E' => 1,
+        'A' or 'I' or 'N' or 'O' or 'R' or 'S' or 'T' => 2,
+        'D' or 'L' or 'U' => 3,
+        'C' or 'G' or 'H' or 'M' or 'P' => 4,
+        'B' or 'F' or 'V' or 'Y' => 5,
+        'K' or 'W' or 'Ñ' => 6,
+        'J' or 'Q' or 'X' or 'Z' => 10,
+        _ => 0
+    };
+
+    public int Points(string word) => Mode == Grid ? word.Sum(LetterValue) :
+        word.Length < 3 ? 0 : 10 * (word.Length - 2) * (word.Length - 2);
 
     public WordGames(int seed, int option, Language language)
     {

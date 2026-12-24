@@ -22,5 +22,25 @@ internal static class GemDropTests
             hard.Grid[stone].Color == 0 || hard.Blockers != blockers - 1 || hard.MovesLeft != moves ||
             hard.Fireballs != 0 || hard.TryPlay(new(GemDrop.Fireball, stone)))
             throw new Exception("One fireball should break a reinforced blocker without spending a move.");
+
+        var tall = new GemDrop(0, GemDrop.Classic);
+        if (tall.Columns != 11 || tall.Rows != 14 || tall.Grid.Count != 154 ||
+            !tall.TryPlay(new(81)) || tall.Fireballs != 3 || tall.MovesLeft != 29)
+            throw new Exception("Tile 81 on the tall board must not fire the launcher.");
+
+        var quest = new GemDrop(0, GemDrop.Classic);
+        int log = Enumerable.Range(0, quest.Grid.Count).First(i => quest.Grid[i].Armor > 1);
+        if (!quest.TryPlay(new(GemDrop.Fireball, log)) || quest.Fireballs != 2 || quest.Grid[log].Armor != 0)
+            throw new Exception("A fireball should break a reinforced log.");
+        bool bonus = false;
+        for (int i = 0; i < 40 && (!bonus || quest.Fireballs < 3); i++)
+        {
+            moves = quest.MovesLeft;
+            if (quest.Hint() is not Play action || !quest.TryPlay(action))
+                throw new Exception("Gem Drop Classic offered no playable hint.");
+            bonus |= quest.MovesLeft == moves + 19;
+        }
+        if (!bonus || quest.Fireballs != 3 || quest.Activated >= 10 || quest.Collected >= 50)
+            throw new Exception("Classic missions should award moves and recharge the three-shot launcher.");
     }
 }

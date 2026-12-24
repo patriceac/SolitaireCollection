@@ -8,6 +8,7 @@ public sealed class Bubble : IRound
 {
     public const int Width = 11, DangerRow = 14, MaxAngle = 760;
     public const int Shoot = 0, Swap = 1;
+    public const int Classic = 3, BonusTarget = 50, BonusShots = 10;
     public const double RowHeight = 0.8660254037844386;
     public static readonly Point2 Launcher = new(Width / 2.0, 14.5);
     private readonly int[] cells = new int[Width * (DangerRow + 1)];
@@ -20,17 +21,23 @@ public sealed class Bubble : IRound
     public int Score { get; private set; }
     public int MissesLeft { get; private set; }
     public int MissLimit { get; }
+    public bool IsClassic { get; }
+    public int ShotsLeft { get; private set; }
+    public int Matched { get; private set; }
     public bool IsWon => !cells.Any(c => c != 0);
-    public bool IsLost => cells.AsSpan(DangerRow * Width).ContainsAnyExcept(0);
+    public bool IsLost => cells.AsSpan(DangerRow * Width).ContainsAnyExcept(0) ||
+        IsClassic && ShotsLeft == 0 && !IsWon;
 
     public Bubble(int seed, int option = 0)
     {
         random = new(seed);
-        colors = 4 + option;
-        MissesLeft = MissLimit = 6 - option;
+        IsClassic = option == Classic;
+        colors = IsClassic ? 3 : 4 + option;
+        ShotsLeft = IsClassic ? 60 : 0;
+        MissesLeft = MissLimit = IsClassic ? 0 : 6 - option;
         Cells = Array.AsReadOnly(cells);
         Queue = Array.AsReadOnly(queue);
-        for (int row = 0; row < 5 + option; row++) FillRow(row, colors);
+        for (int row = 0; row < (IsClassic ? 7 : 5 + option); row++) FillRow(row, colors);
         for (int i = 0; i < queue.Length; i++) queue[i] = PickColor();
     }
 
@@ -128,6 +135,7 @@ public sealed class Bubble : IRound
             return true;
         }
         if (action.From != Shoot || Trace(action.To) is not Shot shot) return false;
+        if (IsClassic) ShotsLeft--;
         cells[shot.Cell] = queue[0];
         var group = Flood([shot.Cell], queue[0]);
         if (group.Count >= 3)
@@ -135,10 +143,16 @@ public sealed class Bubble : IRound
             foreach (int i in group) cells[i] = 0;
             var attached = Flood(Enumerable.Range(0, Width).Where(i => cells[i] > 0));
             Score += group.Count * 10;
+            if (IsClassic)
+            {
+                int previous = Matched / BonusTarget;
+                Matched += group.Count;
+                ShotsLeft += (Matched / BonusTarget - previous) * BonusShots;
+            }
             for (int i = Width; i < cells.Length; i++)
-                if (cells[i] > 0 && !attached.Contains(i)) { cells[i] = 0; Score += 20; }
+                if (cells[i] > 0 && !attached.Contains(i)) { cells[i] = 0; Score += IsClassic ? 10 : 20; }
         }
-        else if (--MissesLeft == 0 && !IsLost)
+        else if (!IsClassic && --MissesLeft == 0 && !IsLost)
         {
             Array.Copy(cells, 0, cells, Width, cells.Length - Width);
             Array.Clear(cells, 0, Width);

@@ -15,15 +15,15 @@ internal sealed class SudokuBoard : Board
     private const int Left = 200, Top = 20, Size = 80, Side = Size * 9;
     private static readonly Rect Grid = new(Left, Top, Side, Side);
     private static readonly Rect[] Keys = Enumerable.Range(0, 9)
-        .Select(i => new Rect(986 + i % 3 * 143, 125 + i / 3 * 136, 128, 121))
-        .Append(new Rect(986, 541, 200, 86)).Append(new Rect(1200, 541, 200, 86)).ToArray();
-    private static readonly Brush Ink = ColorBrush(0x102B50), Blue = ColorBrush(0x0661CF),
-        Error = ColorBrush(0xBC2844), Note = ColorBrush(0x395A84), Gold = ColorBrush(0xFFBD32),
-        Working = ColorBrush(0xD5EDFF), Region = ColorBrush(0xE9F5FF), Matching = ColorBrush(0xABE3FF),
-        Focus = ColorBrush(0x9DEFCF), Hover = ColorBrush(0xD0FFF0), Conflict = ColorBrush(0xFFE0E1),
-        Frame = ColorBrush(0x05244D), Mint = ColorBrush(0x65FAB4), Dim = ColorBrush(0x406FAD);
-    private static readonly Brush Button = Gradient(0x1258A3, 0x073570), Over = Gradient(0x237ECD, 0x12559F),
-        Active = Gradient(0x94FFD5, 0x4FE3A6), Suggest = Gradient(0xFFF6C5, 0xFFD269);
+        .Select(i => new Rect(986 + i % 3 * 143, 234 + i / 3 * 136, 128, 121))
+        .Append(new Rect(986, 125, 200, 86)).Append(new Rect(1200, 125, 200, 86)).ToArray();
+    private static readonly Brush Ink = ColorBrush(0x172535), Blue = ColorBrush(0x004BB0),
+        Error = ColorBrush(0xAD1436), Note = ColorBrush(0x374D68), Gold = ColorBrush(0xF5A800),
+        Working = ColorBrush(0xDBEDFF), Region = ColorBrush(0xEEF5FD), Matching = ColorBrush(0xB6D9FF),
+        Focus = ColorBrush(0x92C6FF), Hover = ColorBrush(0xCADFFF), Conflict = ColorBrush(0xFFE0E1),
+        Frame = ColorBrush(0x575F6C), Shadow = ColorBrush(0xABBBCA);
+    private static readonly Brush Button = Gradient(0xF0F6FC, 0xD6E4F1), Over = Gradient(0xD4EEFF, 0xB0D7FB),
+        Active = Gradient(0xB0D9FF, 0x84BEFA), Suggest = Gradient(0xFFF6C5, 0xFFD269);
     private static readonly Typeface Typeface = new(new FontFamily("Segoe UI"), FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
     private readonly Dictionary<(string, double, Brush), FormattedText> glyphs = [];
@@ -55,10 +55,9 @@ internal sealed class SudokuBoard : Board
     {
         var puzzle = Puzzle;
         var shadow = Grid;
-        shadow.Offset(0, 7);
-        dc.DrawRoundedRectangle(Frame, new Pen(Frame, 6), shadow, 13, 13);
-        dc.DrawRoundedRectangle(Brushes.White, null, Grid, 12, 12);
-        dc.PushClip(new RectangleGeometry(Grid, 12, 12));
+        shadow.Offset(0, 5);
+        dc.DrawRectangle(Shadow, null, shadow);
+        dc.DrawRectangle(Brushes.White, null, Grid);
         int focus = puzzle.Entries[selected];
         for (int i = 0; i < 81; i++)
         {
@@ -68,7 +67,7 @@ internal sealed class SudokuBoard : Board
             Brush? fill = i == selected ? Focus : conflict ? Conflict : i == hover ? Hover :
                 digit != 0 && digit == focus ? Matching :
                 row == selected / 9 || column == selected % 9 ? Working :
-                i / 27 == selected / 27 && column / 3 == selected % 9 / 3 ? Region : null;
+                puzzle.Region(i) == puzzle.Region(selected) ? Region : null;
             if (fill != null) dc.DrawRectangle(fill, null, new Rect(x, y, Size, Size));
             if (digit != 0)
                 Center(dc, digit.ToString(), x + Size / 2, y + Size / 2, 50,
@@ -79,20 +78,26 @@ internal sealed class SudokuBoard : Board
                         Center(dc, (n + 1).ToString(), x + 16 + n % 3 * 24, y + 16 + n / 3 * 24, 21, Note);
         }
 
-        var thin = new Pen(ColorBrush(0xA7BCD3), 1.35);
-        var bold = new Pen(Ink, 4);
+        var thin = new Pen(ColorBrush(0xA8B0BA), 1.35);
+        var bold = new Pen(Frame, 4) { StartLineCap = PenLineCap.Square, EndLineCap = PenLineCap.Square };
         for (int i = 1; i < 9; i++)
         {
-            var pen = i % 3 == 0 ? bold : thin;
-            dc.DrawLine(pen, new(Left + Size * i, Top), new(Left + Size * i, Top + Side));
-            dc.DrawLine(pen, new(Left, Top + Size * i), new(Left + Side, Top + Size * i));
+            dc.DrawLine(thin, new(Left + Size * i, Top), new(Left + Size * i, Top + Side));
+            dc.DrawLine(thin, new(Left, Top + Size * i), new(Left + Side, Top + Size * i));
+        }
+        for (int i = 0; i < 81; i++)
+        {
+            double x = Left + i % 9 * Size, y = Top + i / 9 * Size;
+            if (i % 9 != 0 && puzzle.Region(i) != puzzle.Region(i - 1))
+                dc.DrawLine(bold, new(x, y), new(x, y + Size));
+            if (i >= 9 && puzzle.Region(i) != puzzle.Region(i - 9))
+                dc.DrawLine(bold, new(x, y), new(x + Size, y));
         }
         void Outline(int index, Brush ink) => dc.DrawRoundedRectangle(null, new Pen(ink, 4),
             new Rect(Left + Size * (index % 9) + 4, Top + Size * (index / 9) + 4, Size - 8, Size - 8), 3, 3);
-        Outline(selected, ColorBrush(0x00977D));
+        Outline(selected, Blue);
         if (Hint is Play hint) Outline(hint.From, Gold);
-        dc.Pop();
-        dc.DrawRoundedRectangle(null, new Pen(Frame, 4), Grid, 12, 12);
+        dc.DrawRectangle(null, bold, Grid);
         DrawKeys(dc, focus);
     }
 
@@ -104,30 +109,26 @@ internal sealed class SudokuBoard : Board
             bool active = i == 9 ? notes : i + 1 == focus;
             bool suggested = Hint?.To == i + 1;
             bool over = hover == 81 + i;
-            Brush ink = active || suggested ? Ink : Brushes.White;
             var underside = rect;
-            underside.Offset(0, 5);
-            dc.DrawRoundedRectangle(Frame, new Pen(Frame, 2), underside, 13, 13);
+            underside.Offset(0, 4);
+            dc.DrawRoundedRectangle(Shadow, null, underside, 9, 9);
             dc.DrawRoundedRectangle(suggested ? Suggest : active ? Active : over ? Over : Button,
-                new Pen(over || active ? Brushes.White : suggested ? Gold : ColorBrush(0x76BDEB), 2),
-                rect, 13, 13);
+                new Pen(over || active ? Blue : suggested ? Gold : Shadow, 2), rect, 9, 9);
             double x = rect.X + rect.Width / 2, y = rect.Y + rect.Height / 2;
             if (i < 9)
             {
-                Center(dc, (i + 1).ToString(), x, y - 9, 58, ink);
-                int count = Puzzle.Entries.Count(d => d == i + 1);
-                for (int j = 0; j < 9; j++)
-                    dc.DrawRoundedRectangle(j < count ? active || suggested ? Ink : Mint : active || suggested ?
-                        Brushes.White : Dim, null, new Rect(x - 43 + j * 10, y + 36, 6, 6), 2, 2);
+                Center(dc, (i + 1).ToString(), x, y, 58, Ink);
+                int left = Math.Max(0, 9 - Puzzle.Entries.Count(d => d == i + 1));
+                Center(dc, left.ToString(), rect.Right - 18, rect.Top + 18, 21, Note);
                 continue;
             }
             dc.PushTransform(new TranslateTransform(rect.Left + 22, y - 16));
-            var outline = new Pen(ink, 2.8) { LineJoin = PenLineJoin.Round };
+            var outline = new Pen(Ink, 2.8) { LineJoin = PenLineJoin.Round };
             dc.DrawGeometry(null, outline, Geometry.Parse(i == 9
                 ? "M2,30 L4,21 23,2 Q25,0 27,2 L31,6 Q33,8 31,10 L12,28 Z M4,21 L12,28 M19,6 L27,14"
                 : "M1,20 L19,2 Q21,0 23,2 L32,11 14,29 10,29 Z M10,11 L21,22 M10,29 H33"));
             dc.Pop();
-            Center(dc, Words[i == 9 ? Label.Notes : Label.Erase], x + 19, y, 27, ink);
+            Center(dc, Words[i == 9 ? Label.Notes : Label.Erase], x + 19, y, 27, Ink);
         }
     }
 

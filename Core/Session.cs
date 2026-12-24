@@ -35,7 +35,7 @@ public sealed class Session
     public bool Counted { get; internal set; }
 
     public Session(GameKind kind, int option = 0, int? seed = null, DateOnly? daily = null,
-        Language language = Language.System)
+        Language language = Language.System, bool winnable = false)
     {
         Kind = kind;
         if ((uint)option >= Options(kind)) throw new ArgumentOutOfRangeException(nameof(option));
@@ -44,17 +44,21 @@ public sealed class Session
         // A saved puzzle must keep its letters and clues when the display language changes.
         WordLanguage = kind == GameKind.WordGames ? Words.Resolve(language) : Language.System;
         Seed = seed ?? Random.Shared.Next();
-        if (daily.HasValue && !seed.HasValue)
+        if (!seed.HasValue && (daily.HasValue || winnable && kind <= GameKind.TriPeaks))
         {
-            if (option != 0) throw new ArgumentOutOfRangeException(nameof(option));
-            int first = DailySeed(kind, daily.Value);
-            // Confirm an actual line of play on a disposable board before offering a daily deal.
-            // Only the chosen seed is saved, so reopening never runs the search again.
-            for (int attempt = 0; ; attempt++)
+            if (daily.HasValue && option != 0) throw new ArgumentOutOfRangeException(nameof(option));
+            int first = daily is DateOnly day ? DailySeed(kind, day) : Seed;
+            // Four-suit wins are too rare to search for while the player waits.
+            if (kind == GameKind.Spider && option == 2)
+                Seed = FourSuitDeals[Random.Shared.Next(FourSuitDeals.Length)];
+            else
             {
-                Seed = attempt < 96 ? unchecked(first + 7919 * attempt) & int.MaxValue : KnownDeal(kind);
-                if (attempt >= 96 || kind is GameKind.Mahjong or GameKind.Jigsaw or GameKind.Sudoku ||
-                    CanFinish(Start())) break;
+                for (int attempt = 0; attempt <= 96; attempt++)
+                {
+                    Seed = attempt < 96 ? unchecked(first + 7919 * attempt) & int.MaxValue : KnownDeal(kind, option);
+                    if (attempt == 96 || kind is GameKind.Mahjong or GameKind.Jigsaw or GameKind.Sudoku ||
+                        SolutionLength(Start(), 200) != null) break;
+                }
             }
         }
         Round = Start();
@@ -62,7 +66,9 @@ public sealed class Session
 
     public static int Options(GameKind kind) => kind switch
     {
-        GameKind.Klondike => 4,
+        GameKind.Klondike or GameKind.Bubble or GameKind.Jewel or GameKind.GravityBlocks
+            or GameKind.Sudoku or GameKind.Jigsaw or GameKind.GemDrop or GameKind.Mahjong3D
+            or GameKind.Minesweeper => 4,
         GameKind.FreeCell => 1,
         GameKind.Pyramid or GameKind.TriPeaks => 2,
         _ => 3
@@ -71,19 +77,33 @@ public sealed class Session
     private static int DailySeed(GameKind kind, DateOnly day) =>
         unchecked(day.DayNumber * 1000003 + (int)kind * 7411) & int.MaxValue;
 
-    private static int KnownDeal(GameKind kind) => kind switch
+    // Every seed here has a complete winning line using the same hints as the player.
+    private static readonly int[] FourSuitDeals = [348, 2285, 2621, 4135, 4679, 5366, 6005, 6593, 7701, 8245,
+        8906, 10144, 11222, 13844, 14116, 16012, 16911, 17118, 17731, 18962, 20921, 21356, 23340, 24410,
+        24768, 26184, 26402, 26735];
+
+    private static int KnownDeal(GameKind kind, int option) => kind switch
     {
-        GameKind.Pyramid => 3,
+        GameKind.Klondike => 2,
+        GameKind.Spider when option == 1 => 15,
+        GameKind.Pyramid => 8,
         GameKind.FreeCell => 2,
         GameKind.TriPeaks => 5,
         _ => 0
     };
 
-    private static bool CanFinish(IRound round)
+    // A failed search is inconclusive. The hint strategy only follows one line.
+    public int? SolutionLength() => SolutionLength(Replay(Moves), 220);
+
+    private static int? SolutionLength(IRound round, int limit)
     {
-        for (int i = 0; i < 200 && !round.IsWon; i++)
-            if (round.Hint() is not Play action || !round.TryPlay(action)) return false;
-        return round.IsWon;
+        int steps = 0;
+        while (!round.IsWon && steps < limit)
+        {
+            if (round.Hint() is not Play action || !round.TryPlay(action)) return null;
+            steps++;
+        }
+        return round.IsWon ? steps : null;
     }
 
     private IRound Start() => Kind switch
@@ -141,6 +161,14 @@ public sealed class Session
         Round = Replay(--Moves);
         Resume();
         return true;
+    }
+
+    public void UndoAll()
+    {
+        if (!CanUndo) return;
+        Round = Start();
+        Moves = 0;
+        Resume();
     }
 
     public bool Redo()

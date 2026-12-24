@@ -18,7 +18,9 @@ internal sealed class BubbleBoard : Board
     private static readonly Brush Brass = Metal(0xa34b18, 0xffdf6f, 0xfffaaf, 0xef992e, 0x7c3918);
     private static readonly Brush Steel = Metal(0x0b3262, 0x428bbc, 0xd8f6ff, 0x267ca5, 0x0d2754);
     private static readonly DrawingGroup Backdrop = Picture(DrawBackdrop);
+    private static readonly DrawingGroup DuskLane = Picture(dc => DrawLane(dc, true));
     private static readonly DrawingGroup Turret = Picture(DrawTurret);
+    private static readonly uint[] Tints = [0, 0x29daff, 0xff4a66, 0x79ff48, 0xffdb25, 0xaf71ff, 0xff54dc];
     private static readonly DrawingGroup[] Balls =
     [
         new(), BubbleArt(0x86fbff, 0x00bffe, 0x0436bd), BubbleArt(0xff9d94, 0xff2449, 0xaa002b),
@@ -42,7 +44,7 @@ internal sealed class BubbleBoard : Board
     public BubbleBoard(Session session, Words words) : base(session, words)
     {
         swap = Caption(words[Label.Swap]);
-        misses = Caption(words[Label.Misses]);
+        misses = Caption(words[Game.IsClassic ? Label.Shots : Label.Misses]);
         timer.Tick += (_, _) =>
         {
             if (flight is null || clock.Elapsed.TotalMilliseconds >= flight.Travel + 265)
@@ -77,11 +79,11 @@ internal sealed class BubbleBoard : Board
         return drawing;
     }
 
-    private static FormattedText Caption(string text)
+    private static FormattedText Caption(string text, double size = 18)
     {
         var caption = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI Semibold"), 18, Brushes.White, 1);
-        if (caption.Width > 190) caption.SetFontSize(18 * 190 / caption.Width);
+            new Typeface("Segoe UI Semibold"), size, Brushes.White, 1);
+        if (caption.Width > 190) caption.SetFontSize(size * 190 / caption.Width);
         return caption;
     }
 
@@ -100,6 +102,8 @@ internal sealed class BubbleBoard : Board
         dc.DrawEllipse(fill, new Pen(Ink(light, 240), 1), new Point(), 22.4, 22.4);
         dc.DrawGeometry(Ink(0xffffff, 67), null,
             Geometry.Parse("M-18,-7 C-11,-24 10,-23 17,-9 C8,-14 -9,0 -18,-7 Z"));
+        dc.DrawGeometry(Ink(light, 85), null,
+            Geometry.Parse("M-21,0 C-9,11 6,-10 21,-4 C5,-6 -10,18 -21,4 Z"));
         dc.DrawGeometry(Ink(0xffffff, 240), null,
             Geometry.Parse("M-15,-9 C-15,-14 -5,-19 -3,-16 C0,-12 -12,-6 -15,-9 Z"));
         dc.DrawEllipse(Brushes.White, null, new Point(1, -16), 1.8, 1.5);
@@ -108,11 +112,13 @@ internal sealed class BubbleBoard : Board
         dc.DrawEllipse(Ink(0xffffff, 207), null, new Point(13, 12), 2.2, 1.3);
     });
 
-    private static void DrawBall(DrawingContext dc, Point p, int color, double scale = 1)
+    private int Palette(int color) => Game.IsClassic && color == 2 ? 6 : color;
+
+    private void DrawBall(DrawingContext dc, Point p, int color, double scale = 1)
     {
         if (color == 0) return;
         dc.PushTransform(new MatrixTransform(scale, 0, 0, scale, p.X, p.Y));
-        dc.DrawDrawing(Balls[color]);
+        dc.DrawDrawing(Balls[Palette(color)]);
         dc.Pop();
     }
 
@@ -144,10 +150,24 @@ internal sealed class BubbleBoard : Board
             dc.DrawEllipse(Ink(0xb2eaff, (byte)rng.Next(34, 144)), null, dot, r, r);
         }
 
-        var basin = new LinearGradientBrush(Rgb(0x07214c), Rgb(0x073571), 90);
-        dc.DrawRoundedRectangle(Navy, new Pen(Ink(0x0e508e), 3), Rect.Inflate(Field, 9, 9), 15, 15);
-        dc.DrawRoundedRectangle(basin, new Pen(Steel, 5), Rect.Inflate(Field, 3, 3), 9, 9);
-        dc.DrawRoundedRectangle(null, new Pen(Ink(0xbfeaff, 220), 1.4), Field, 5, 5);
+        DrawLane(dc, false);
+    }
+
+    private static void DrawLane(DrawingContext dc, bool classic)
+    {
+        if (classic)
+        {
+            var shade = new LinearGradientBrush(Rgb(0x250e4b, 102), Rgb(0x1d0c43, 178), 90);
+            dc.DrawRoundedRectangle(shade, new Pen(Ink(0xf0cdff, 150), 2), Field, 6, 6);
+            dc.DrawRoundedRectangle(null, new Pen(Ink(0xc285ff, 72), 5), Rect.Inflate(Field, 4, 4), 9, 9);
+        }
+        else
+        {
+            var basin = new LinearGradientBrush(Rgb(0x07214c), Rgb(0x073571), 90);
+            dc.DrawRoundedRectangle(Navy, new Pen(Ink(0x0e508e), 3), Rect.Inflate(Field, 9, 9), 15, 15);
+            dc.DrawRoundedRectangle(basin, new Pen(Steel, 5), Rect.Inflate(Field, 3, 3), 9, 9);
+            dc.DrawRoundedRectangle(null, new Pen(Ink(0xbfeaff, 220), 1.4), Field, 5, 5);
+        }
         dc.DrawRectangle(new LinearGradientBrush(Rgb(0xff5467, 42), Rgb(0x400927, 0), 90),
             null, new Rect(Left, Danger, Field.Width, 56));
         var warning = new Pen(Ink(0xff7985), 2.7) { DashStyle = new DashStyle([4, 3], 0) };
@@ -159,7 +179,8 @@ internal sealed class BubbleBoard : Board
                 Geometry.Parse("M-12,0 L13,-10 L19,-10 L19,10 L13,10 Z"));
             dc.Pop();
             var tray = new Rect(800 + side * 154 - 102, Origin.Y - 17, 204, 52);
-            dc.DrawRoundedRectangle(Navy, new Pen(Ink(0x418ec5), 2), tray, 25, 25);
+            dc.DrawRoundedRectangle(classic ? Ink(0x200f41, 207) : Navy,
+                new Pen(Ink(classic ? 0xcd93ffu : 0x418ec5u), 2), tray, 25, 25);
         }
     }
 
@@ -178,6 +199,14 @@ internal sealed class BubbleBoard : Board
     {
         dc.DrawText(misses, new Point(646 - misses.Width / 2, 646 - misses.Height / 2));
         dc.DrawText(swap, new Point(954 - swap.Width / 2, 646 - swap.Height / 2));
+        if (Game.IsClassic)
+        {
+            var count = Caption(Game.ShotsLeft.ToString(CultureInfo.CurrentCulture), 32);
+            var progress = Caption($"{Game.Matched % Bubble.BonusTarget} / {Bubble.BonusTarget}   +{Bubble.BonusShots}", 17);
+            progress.SetForegroundBrush(Mint);
+            dc.DrawText(count, new Point(586 - count.Width / 2, Origin.Y + 9 - count.Height / 2));
+            dc.DrawText(progress, new Point(672 - progress.Width / 2, Origin.Y + 9 - progress.Height / 2));
+        }
         for (int i = 0; i < Game.MissLimit; i++)
         {
             var at = new Point(646 + (i - (Game.MissLimit - 1) / 2.0) * 30, Origin.Y + 9);
@@ -196,6 +225,12 @@ internal sealed class BubbleBoard : Board
         dc.DrawRoundedRectangle(Navy, null, new Rect(-32, 32, 64, 8), 3, 3);
         dc.PushTransform(new RotateTransform(aim / 10.0));
         dc.DrawDrawing(Turret);
+        if (loaded != 0)
+        {
+            var tint = Tints[Palette(loaded)];
+            dc.DrawRoundedRectangle(Ink(tint, 205), new Pen(Ice, 1.2), new Rect(-6, -52, 12, 19), 4, 4);
+            dc.DrawEllipse(new RadialGradientBrush(Rgb(tint, 182), Rgb(tint, 0)), null, new Point(0, -74), 24, 21);
+        }
         dc.Pop();
         dc.DrawEllipse(Brass, new Pen(Navy, 3), new Point(), 40, 40);
         dc.DrawEllipse(Navy, new Pen(Ice, 1.4), new Point(), 31, 31);
@@ -211,23 +246,32 @@ internal sealed class BubbleBoard : Board
 
     private void DrawGuide(DrawingContext dc, Shot shot, bool hint)
     {
-        var glow = hint ? Ink(0xffdd59) : Mint;
-        var line = new Pen(hint ? glow : Ink(0xecfcff, 222), hint ? 4.2 : 3.5)
-        {
-            DashCap = PenLineCap.Round, DashStyle = new DashStyle([.7, 2.7], 0)
-        };
+        var tint = Tints[Palette(Game.Queue[0])];
+        var glow = new RadialGradientBrush(Rgb(tint, 234), Rgb(tint, 0));
+        var fill = Ink(tint);
+        var target = Screen(shot.Path[^1]);
+        double next = 90;
         for (int i = 1; i < shot.Path.Count; i++)
         {
             var a = Screen(shot.Path[i - 1]);
             var b = Screen(shot.Path[i]);
-            dc.DrawLine(line, a, b);
-            if (i < shot.Path.Count - 2) dc.DrawEllipse(glow, new Pen(Navy, 2), b, 5, 5);
+            var segment = b - a;
+            double length = segment.Length;
+            for (; next < length; next += 21)
+            {
+                var p = a + segment * (next / length);
+                if ((p - target).LengthSquared < 26 * 26) continue;
+                dc.DrawEllipse(glow, null, p, 16, 16);
+                dc.DrawEllipse(fill, null, p, 5, 5);
+                dc.DrawEllipse(Brushes.White, null, p, 2.6, 2.6);
+            }
+            next -= length;
+            if (i < shot.Path.Count - 2) dc.DrawEllipse(fill, new Pen(Brushes.White, 2), b, 7, 7);
         }
-        var target = Screen(shot.Path[^1]);
         dc.PushOpacity(hint ? .78 : .45);
         DrawBall(dc, target, Game.Queue[0]);
         dc.Pop();
-        dc.DrawEllipse(null, new Pen(glow, hint ? 4 : 2), target, 23, 23);
+        dc.DrawEllipse(null, new Pen(hint ? Ink(0xffdd59) : fill, hint ? 4 : 2), target, 23, 23);
     }
 
     private static Point Along(Flight shot, double distance)
@@ -242,7 +286,7 @@ internal sealed class BubbleBoard : Board
         return shot.Path[^1];
     }
 
-    private static void DrawBurst(DrawingContext dc, Flight shot, double progress)
+    private void DrawBurst(DrawingContext dc, Flight shot, double progress)
     {
         dc.PushOpacity(1 - progress);
         var ring = new Pen(Ice, 3 * (1 - progress));
@@ -266,7 +310,7 @@ internal sealed class BubbleBoard : Board
 
     public override void Draw(DrawingContext dc)
     {
-        dc.DrawDrawing(Backdrop);
+        dc.DrawDrawing(Game.IsClassic ? DuskLane : Backdrop);
         var shot = flight;
         double elapsed = clock.Elapsed.TotalMilliseconds;
         bool airborne = shot != null && elapsed < shot.Travel;
@@ -359,7 +403,11 @@ internal sealed class BubbleBoard : Board
     public override void Move(Point p)
     {
         reserve = ReserveAt(p);
-        if (aiming || Field.Contains(p) && p.Y < Origin.Y - 20) angle = ShotAngle(p);
+        if (aiming || Field.Contains(p) && p.Y < Origin.Y - 20)
+        {
+            angle = ShotAngle(p);
+            if (Hint is Play hint && hint.To != angle) Hint = null;
+        }
         Animate();
     }
 

@@ -108,8 +108,8 @@ internal sealed partial class MainWindow : Window
             }
             else
             {
-                Band(Navy, 0, 78);
-                Band(Ink("#072148"), 851, 90);
+                Band(TableBand, 0, 78);
+                Band(TableBand, 851, 90);
             }
         }
         if (overlay != null) backdrop.Put(Box(Ink("#AF010D23"), width, height), 0, 0);

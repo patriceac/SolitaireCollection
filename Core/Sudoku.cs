@@ -5,10 +5,9 @@ namespace SolitaireCollection.Core;
 public sealed class Sudoku : IRound
 {
     private const int AllDigits = 0x1ff;
-    private static readonly int[][] Peers = Enumerable.Range(0, 81).Select(i =>
-        Enumerable.Range(0, 81).Where(j => i != j &&
-            (i / 9 == j / 9 || i % 9 == j % 9 || Box(i) == Box(j))).ToArray()).ToArray();
-
+    public const int Irregular = 3;
+    private readonly int[] regions;
+    private readonly int[][] peers;
     private readonly int[] solution = new int[81], entries, notes = new int[81];
     public IReadOnlyList<int> Puzzle { get; }
     public IReadOnlyList<int> Entries { get; }
@@ -19,15 +18,34 @@ public sealed class Sudoku : IRound
 
     public Sudoku(int seed, int option = 0)
     {
-        int target = option switch { 0 => 42, 1 => 34, 2 => 27, _ => throw new ArgumentOutOfRangeException(nameof(option)) };
+        int target = option switch { 0 => 42, 1 or Irregular => 34, 2 => 27, _ => throw new ArgumentOutOfRangeException(nameof(option)) };
         var random = new Random(seed);
         var used = new int[27];
+        var cells = Enumerable.Range(0, 81).ToArray();
+        const string shape = "000111222" + "000141222" + "030144552" +
+                             "330144522" + "333114555" + "363444855" +
+                             "366777885" + "667777888" + "666677888";
+        regions = cells.Select(i => option == Irregular ? shape[i] - '0' : i / 27 * 3 + i % 9 / 3).ToArray();
         Search(solution, used, random);
+        if (option == Irregular)
+        {
+            // Solve in a consistent search order, then rotate or reflect the whole filled grid.
+            int symmetry = random.Next(8);
+            int Source(int i)
+            {
+                int x = i % 9, y = i / 9;
+                if ((symmetry & 1) != 0) (x, y) = (y, x);
+                return ((symmetry & 2) != 0 ? 8 - y : y) * 9 + ((symmetry & 4) != 0 ? 8 - x : x);
+            }
+            regions = cells.Select(i => regions[Source(i)]).ToArray();
+            solution = cells.Select(i => solution[Source(i)]).ToArray();
+        }
+        peers = cells.Select(i => cells.Where(j => i != j &&
+            (i / 9 == j / 9 || i % 9 == j % 9 || Region(i) == Region(j))).ToArray()).ToArray();
         var puzzle = (int[])solution.Clone();
-        int[] order = Enumerable.Range(0, 81).ToArray();
-        random.Shuffle(order);
+        random.Shuffle(cells);
         int clues = 81;
-        foreach (int i in order)
+        foreach (int i in cells)
         {
             Toggle(used, i, Bit(puzzle[i]));
             puzzle[i] = 0;
@@ -45,23 +63,23 @@ public sealed class Sudoku : IRound
         Notes = Array.AsReadOnly(notes);
     }
 
-    private static int Box(int i) => i / 27 * 3 + i % 9 / 3;
+    public int Region(int i) => regions[i];
     private static int Bit(int digit) => digit == 0 ? 0 : 1 << (digit - 1);
-    private static void Toggle(int[] used, int i, int bit)
+    private void Toggle(int[] used, int i, int bit)
     {
         used[i / 9] ^= bit;
         used[9 + i % 9] ^= bit;
-        used[18 + Box(i)] ^= bit;
+        used[18 + Region(i)] ^= bit;
     }
 
     // Random mode keeps the first solution. Counting mode restores the board and stops at two.
-    private static int Search(int[] board, int[] used, Random? random = null)
+    private int Search(int[] board, int[] used, Random? random = null)
     {
         int cell = -1, fewest = 10, choices = 0;
         for (int i = 0; i < board.Length; i++)
         {
             if (board[i] != 0) continue;
-            int mask = AllDigits & ~(used[i / 9] | used[9 + i % 9] | used[18 + Box(i)]);
+            int mask = AllDigits & ~(used[i / 9] | used[9 + i % 9] | used[18 + Region(i)]);
             int count = BitOperations.PopCount((uint)mask);
             if (count == 0) return 0;
             if (count >= fewest) continue;
@@ -92,12 +110,12 @@ public sealed class Sudoku : IRound
     {
         if ((uint)cell >= 81 || entries[cell] != 0) return 0;
         int mask = AllDigits;
-        foreach (int peer in Peers[cell]) mask &= ~Bit(entries[peer]);
+        foreach (int peer in peers[cell]) mask &= ~Bit(entries[peer]);
         return mask;
     }
 
     public bool HasConflict(int cell) => (uint)cell < 81 && entries[cell] != 0 &&
-        Peers[cell].Any(i => entries[i] == entries[cell]);
+        peers[cell].Any(i => entries[i] == entries[cell]);
 
     public bool TryPlay(Play action)
     {
@@ -112,7 +130,7 @@ public sealed class Sudoku : IRound
         if (entries[cell] == digit && notes[cell] == 0) return false;
         entries[cell] = digit;
         notes[cell] = 0;
-        foreach (int peer in Peers[cell]) notes[peer] &= ~Bit(digit);
+        foreach (int peer in peers[cell]) notes[peer] &= ~Bit(digit);
         return true;
     }
 

@@ -4,6 +4,14 @@ internal static class ColumnGameTests
 {
     public static void Run()
     {
+        // The player can start clubs on the right. Taps and saved moves must follow that choice.
+        var deal = new Session(GameKind.Klondike, seed: 55);
+        var clubs = new Play(3, 10, 3);
+        if (!deal.TryPlay(clubs) || deal.TryPlay(new(10, 7, 0)) ||
+            ((Klondike)deal.Round).Tap(5, 5) != new Play(5, 10, 5) ||
+            !deal.TryPlay(new(5, 10, 5)) || ((Klondike)Session.Restore(deal.Save()).Round).Pile(10).Count != 2)
+            throw new Exception("Klondike must keep the foundation chosen for each ace.");
+
         // This deal exposes 9C-8D, a red ten and the ace of hearts.
         var free = new FreeCell(2);
         var pair = new Play(4, 7, 4);

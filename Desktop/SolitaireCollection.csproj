@@ -8,7 +8,7 @@
     <RootNamespace>SolitaireCollection.Desktop</RootNamespace>
     <AssemblyName>SolitaireCollection</AssemblyName>
     <Product>Solitaire Collection</Product>
-    <Version>1.1.2</Version>
+    <Version>1.2.0</Version>
     <!-- Setup uses the product version verbatim in its filename. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyTitle>Solitaire Collection</AssemblyTitle>

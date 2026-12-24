@@ -10,6 +10,7 @@ public sealed class Preferences
     public bool Animations { get; set; } = true;
     public bool AutomaticHints { get; set; } = true;
     public bool Sound { get; set; } = true;
+    public bool WinnableDeals { get; set; } = true;
     public Dictionary<GameKind, int> LastMode { get; init; } = [];
 }
 
@@ -56,16 +57,18 @@ public sealed class Library
     public SavedRound? Pending(GameKind kind, DateOnly? daily = null)
     {
         var saved = Shelf(daily.HasValue).GetValueOrDefault(kind);
-        return saved?.Daily == daily && saved is { Counted: false, Cursor: > 0 } ? saved : null;
+        return saved?.Daily == daily && saved is { Counted: false, History.Length: > 0 } ? saved : null;
     }
 
-    public Session New(GameKind kind, int option, DateOnly? daily = null)
+    public Session New(GameKind kind, int option, DateOnly? daily = null, int? picture = null)
     {
         var shelf = Shelf(daily.HasValue);
         if (shelf.TryGetValue(kind, out var old) && !old.Counted && old.Cursor > 0)
             Stats(kind).Update(Session.Restore(old));
         if (!daily.HasValue) Settings.LastMode[kind] = option;
-        var session = new Session(kind, option, daily: daily, language: Settings.Language);
+        int? seed = kind == GameKind.Jigsaw && picture is >= 0 and < 4 && daily == null
+            ? (Random.Shared.Next() & ~3) | picture.Value : null;
+        var session = new Session(kind, option, seed, daily, Settings.Language, Settings.WinnableDeals);
         Keep(session);
         return session;
     }

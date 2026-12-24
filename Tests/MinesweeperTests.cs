@@ -19,5 +19,13 @@ internal static class MinesweeperTests
         foreach (int cell in cells.Where(chord.IsMine)) chord.TryPlay(new(cell, Minesweeper.Flag));
         if (!cells.Any(c => chord.IsOpen(c) && chord.TryPlay(new(c))) || chord.IsLost)
             throw new Exception("Clicking a correctly flagged number should uncover adjacent safe cells.");
+
+        var classic = new Minesweeper(57, Minesweeper.Classic);
+        if (classic.Width != 8 || classic.Height != 8 || !classic.TryPlay(new(36)) ||
+            classic.Adjacent(36) != 0 || Enumerable.Range(0, 64).Count(classic.IsMine) != 9)
+            throw new Exception("Classic should open a safe area on an 8 × 8 board with nine mines.");
+        foreach (int i in Enumerable.Range(0, 64).Where(i => !classic.IsMine(i))) classic.TryPlay(new(i));
+        if (!classic.IsWon || classic.Opened != 55 || classic.Flags != 0)
+            throw new Exception("Revealing all safe Classic cells should win without requiring flags.");
     }
 }

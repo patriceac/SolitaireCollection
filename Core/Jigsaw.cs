@@ -2,11 +2,14 @@ namespace SolitaireCollection.Core;
 
 // Each edge is +1 for a tab, -1 for a socket or 0 for a flat border.
 public readonly record struct JigsawPiece(int Id, int X, int Y, int Group, bool Placed,
-                                         int Left, int Top, int Right, int Bottom);
+                                         int Left, int Top, int Right, int Bottom)
+{
+    public bool IsEdge => Left == 0 || Top == 0 || Right == 0 || Bottom == 0;
+}
 
 public sealed class Jigsaw : IRound
 {
-    public const int Size = 1000, Tab = 200, Snap = 180;
+    public const int Size = 1000, Tab = 200, Snap = 180, Square = 3;
     private readonly JigsawPiece[] pieces;
     public IReadOnlyList<JigsawPiece> Pieces { get; }
     public int Columns { get; }
@@ -20,6 +23,7 @@ public sealed class Jigsaw : IRound
     public int MaxX => Width - Size - MinX;
     public int MaxY => Height - Size - MinY;
     public int PlacedCount => pieces.Count(p => p.Placed);
+    public bool EdgesComplete => !pieces.Any(p => p.IsEdge && !p.Placed);
     public int Score => PlacedCount * 10;
     public bool IsWon => PlacedCount == pieces.Length;
     public bool IsLost => false;
@@ -28,7 +32,7 @@ public sealed class Jigsaw : IRound
     {
         (Columns, Rows) = option switch
         {
-            0 => (4, 3), 1 => (6, 4), 2 => (9, 6),
+            0 => (4, 3), 1 => (6, 4), 2 => (9, 6), Square => (7, 7),
             _ => throw new ArgumentOutOfRangeException(nameof(option))
         };
         pieces = new JigsawPiece[Columns * Rows];
@@ -36,20 +40,34 @@ public sealed class Jigsaw : IRound
         const int pitch = Size + 2 * Tab + 100;
         int wingColumns = Columns / 2;
         int wingRows = (pieces.Length / 2 + wingColumns - 1) / wingColumns;
-        MinX = -pitch * wingColumns;
+        MinX = option == Square ? -7500 : -pitch * wingColumns;
         int workspaceHeight = (Width - 2 * MinX + 2 * Tab) * 9 / 16;
-        MinY = (Height - workspaceHeight) / 2 + Tab;
+        MinY = option == Square ? -1600 : (Height - workspaceHeight) / 2 + Tab;
 
         var rng = new Random(seed);
         var slots = Enumerable.Range(0, pieces.Length).ToArray();
         rng.Shuffle(slots);
         int Edge() => rng.Next(2) * 2 - 1;
+        (int X, int Y) Position(int index)
+        {
+            if (option == Square)
+            {
+                // Five pieces across the top, four below and twenty on either side.
+                // Vary the spacing without letting neighboring tabs overlap.
+                if (index >= 45) return (300 + (index - 45) * 1800, MaxY);
+                if (index >= 40) return ((index - 40) * pitch, MinY);
+                int gap = 1650 + index / 2 % 4 * 1850 + rng.Next(-150, 151);
+                return (index % 2 == 0 ? -gap : Width - Size + gap,
+                    -1200 + index / 8 * 2100 + rng.Next(-230, 231));
+            }
+            int slot = index / 2;
+            int distance = (slot % wingColumns + 1) * pitch;
+            return (index % 2 == 0 ? -distance : Width - Size + distance,
+                MinY + (slot / wingColumns) * (MaxY - MinY) / (wingRows - 1));
+        }
         for (int id = 0; id < pieces.Length; id++)
         {
-            int slot = slots[id] / 2;
-            int distance = (slot % wingColumns + 1) * pitch;
-            int x = slots[id] % 2 == 0 ? -distance : Width - Size + distance;
-            int y = MinY + (slot / wingColumns) * (MaxY - MinY) / (wingRows - 1);
+            var (x, y) = Position(slots[id]);
             pieces[id] = new(id, x, y, id, false,
                 id % Columns == 0 ? 0 : -pieces[id - 1].Right,
                 id < Columns ? 0 : -pieces[id - Columns].Bottom,
@@ -137,8 +155,9 @@ public sealed class Jigsaw : IRound
 
     public Play? Hint()
     {
+        bool border = !EdgesComplete;
         foreach (var p in pieces)
-            if (!p.Placed) return new Play(p.Id, SolvedX(p.Id), SolvedY(p.Id));
+            if (!p.Placed && (!border || p.IsEdge)) return new Play(p.Id, SolvedX(p.Id), SolvedY(p.Id));
         return null;
     }
 }

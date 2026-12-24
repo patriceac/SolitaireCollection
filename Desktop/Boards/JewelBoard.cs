@@ -14,6 +14,7 @@ namespace SolitaireCollection.Desktop;
 internal sealed class JewelBoard : Board
 {
     private const int Edge = Jewel.Size, Bank = Jewel.Bank, Step = 89, Left = 232, Top = 24;
+    private const int ClassicOffset = 360, WaveTime = 290;
     private static readonly Rect[] Cells = Enumerable.Range(0, Bank)
         .Select(i => new Rect(Left + i % Edge * Step + 2, Top + i / Edge * Step + 2, Step - 4, Step - 4)).ToArray();
     private static readonly Brush Mint = Paint(0x66FFBC), Sky = Paint(0x85DDFF), Gold = Paint(0xFFDE61),
@@ -22,7 +23,9 @@ internal sealed class JewelBoard : Board
     private static readonly Pen PanelRim = new(Paint(0x5173B6), 2);
     private static readonly Typeface Font = new(new FontFamily("Segoe UI"), FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
-    private static readonly DrawingGroup Table = MakeTable();
+    private static readonly DrawingGroup Table = MakeTable(false), ClassicTable = MakeTable(true);
+    private static readonly Brush Purple = Blend(0x371D60, 0x170F37);
+    private static readonly Pen Violet = new(Paint(0xAE80F4), 2);
     private readonly Rect[] reserve;
     private readonly double panelY;
     private Jewel Game => (Jewel)Round;
@@ -34,18 +37,19 @@ internal sealed class JewelBoard : Board
     private Effect? effect;
     private readonly Stopwatch elapsed = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
-    public override bool Busy => effect != null && (Game.IsWon || elapsed.ElapsedMilliseconds < 120);
+    public override bool Busy => effect != null && (Game.IsClassic || Game.IsWon || elapsed.ElapsedMilliseconds < 120);
 
     public JewelBoard(Session session, Words words) : base(session, words)
     {
         int count = Game.Bonuses.Count;
         panelY = (760 - (226 + 111 * ((count + 1) / 2))) / 2.0;
-        reserve = Enumerable.Range(0, count).Select(i => new Rect(
+        reserve = Game.IsClassic ? Enumerable.Range(0, Jewel.Capacity).Select(i => new Rect(
+            302 + i % 3 * 80, 430 + i / 3 * 80, 72, 72)).ToArray() : Enumerable.Range(0, count).Select(i => new Rect(
             1026 + (count % 2 == 1 && i == count - 1 ? 87 : i % 2 * 174), panelY + 220 + i / 2 * 111,
             162, 99)).ToArray();
         timer.Tick += (_, _) =>
         {
-            if (elapsed.ElapsedMilliseconds >= 440) StopEffect();
+            if (elapsed.ElapsedMilliseconds >= (Game.IsClassic ? 120 + Game.Waves.Count * WaveTime : 440)) StopEffect();
             Animate();
         };
     }
@@ -55,22 +59,36 @@ internal sealed class JewelBoard : Board
     private static LinearGradientBrush Blend(uint a, uint b, double angle = 90) =>
         new(Paint(a).Color, Paint(b).Color, angle);
     private static Point Center(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
-    private Point Position(int id) => id < Bank ? Center(Cells[id]) :
-        Center(reserve[id - Bank]) - new Vector(34, 0);
+    private int Offset => Game.IsClassic ? ClassicOffset : 0;
+    private Rect Cell(int i) => Rect.Offset(Cells[i], Offset, 0);
+    private Point Position(int id) => id < Bank ? Center(Cell(id)) :
+        Game.IsClassic ? Center(reserve[Game.Bonuses.Take(id - Bank).Sum()]) : Center(reserve[id - Bank]) - new Vector(34, 0);
 
-    private static DrawingGroup MakeTable()
+    // The classic tray shows each earned jewel separately. Moves still identify it by color.
+    private int ReserveId(int slot)
+    {
+        if (!Game.IsClassic) return Bank + slot;
+        for (int color = 0; color < Game.Bonuses.Count; color++)
+            if ((slot -= Game.Bonuses[color]) < 0) return Bank + color;
+        return -1;
+    }
+
+    private static DrawingGroup MakeTable(bool classic)
     {
         var image = new DrawingGroup();
         using (var dc = image.Open())
         {
+            if (classic) dc.PushTransform(new TranslateTransform(ClassicOffset, 0));
             dc.DrawRoundedRectangle(Ink, null, new Rect(218, 17, 740, 738), 26, 26);
-            dc.DrawRoundedRectangle(Blend(0x737BD7, 0x2F397B, 60), new Pen(Paint(0xA1B3FC), 2),
+            dc.DrawRoundedRectangle(classic ? Blend(0xC484F5, 0x492272, 60) : Blend(0x737BD7, 0x2F397B, 60),
+                new Pen(Paint(classic ? 0xE7C5FFu : 0xA1B3FCu), 2),
                 new Rect(220, 12, 736, 736), 24, 24);
             dc.DrawRoundedRectangle(Ink, new Pen(Paint(0x151641), 3), new Rect(228, 20, 720, 720), 17, 17);
-            var one = Blend(0x17173E, 0x2F2D60);
-            var two = Blend(0x121334, 0x242651);
+            var one = classic ? Blend(0x29184B, 0x3D225F) : Blend(0x17173E, 0x2F2D60);
+            var two = classic ? Blend(0x1B103A, 0x2E194B) : Blend(0x121334, 0x242651);
             for (int i = 0; i < Cells.Length; i++)
                 dc.DrawRoundedRectangle((i / Edge + i % Edge) % 2 == 0 ? one : two, null, Cells[i], 11, 11);
+            if (classic) dc.Pop();
         }
         image.Freeze();
         return image;
@@ -124,28 +142,60 @@ internal sealed class JewelBoard : Board
         }
     }
 
+    private void ClassicPanel(DrawingContext dc, int source)
+    {
+        dc.DrawRoundedRectangle(Purple, Violet, new Rect(282, 64, 272, 274), 18, 18);
+        Caption(dc, Words[Label.Target], 304, 99, 27, Brushes.White);
+        for (int i = 0; i < Jewel.Targets.Count; i++)
+        {
+            int gem = Jewel.Targets[i], count = Math.Min(Game.Collected(gem), Jewel.PerColor);
+            double y = 160 + i * 65;
+            Stone(dc, gem, new Point(327, y), .65);
+            Caption(dc, $"{count} / {Jewel.PerColor}", 531, y - 11, 23, count == Jewel.PerColor ? Mint : Brushes.White, true);
+            dc.DrawRoundedRectangle(Ink, null, new Rect(373, y + 7, 158, 14), 7, 7);
+            if (count > 0) dc.DrawRoundedRectangle(Blend(Cuts[gem - 1].Light, Cuts[gem - 1].Body), null,
+                new Rect(374, y + 8, 156.0 * count / Jewel.PerColor, 12), 6, 6);
+        }
+        dc.DrawRoundedRectangle(Purple, Violet, new Rect(282, 366, 272, 316), 18, 18);
+        Caption(dc, Words[Label.Reserve], 304, 398, 25, Brushes.White);
+        for (int i = 0; i < reserve.Length; i++)
+        {
+            int id = ReserveId(i);
+            dc.DrawRoundedRectangle(Ink, null, reserve[i], 10, 10);
+            if (id < 0) continue;
+            if (source == id || Hint?.From == id || effect?.Award == id || hover == id)
+                Light(dc, reserve[i], Hint?.From == id ? Gold : Mint, true);
+            Stone(dc, id - Bank + 1, Center(reserve[i]), .77);
+        }
+    }
+
     public override void Draw(DrawingContext dc)
     {
         double swap = Math.Clamp(elapsed.Elapsed.TotalMilliseconds / 120, 0, 1);
         double clear = Math.Clamp((elapsed.Elapsed.TotalMilliseconds - 120) / 320, 0, 1);
         int source = dragging ? pressed : selected;
         int target = dragging ? Destination(Pointer) : hover;
-        dc.DrawDrawing(Table);
-        DrawPanel(dc, source, clear);
+        dc.DrawDrawing(Game.IsClassic ? ClassicTable : Table);
+        if (Game.IsClassic)
+        {
+            ClassicPanel(dc, source);
+            if (effect != null && swap >= 1) { DrawCascade(dc, effect); return; }
+        }
+        else DrawPanel(dc, source, clear);
         for (int i = 0; i < Bank; i++)
         {
             bool suggested = Hint is Play h && (h.From == i || h.To == i);
             bool legal = source >= 0 && Game.CanPlay(new Play(source, i));
-            if (suggested) Light(dc, Cells[i], Gold, true);
-            else if (i == source || legal) Light(dc, Cells[i], Mint, i == source || i == target);
-            else if (i == hover && Game.Grid[i] != 0) Light(dc, Cells[i], Sky, false);
+            if (suggested) Light(dc, Cell(i), Gold, true);
+            else if (i == source || legal) Light(dc, Cell(i), Mint, i == source || i == target);
+            else if (i == hover && Game.Grid[i] != 0) Light(dc, Cell(i), Sky, false);
             if (dragging && i == pressed) continue;
             if (effect is { } fx && swap < 1)
             {
-                if (i != fx.Move.From && i != fx.Move.To) Gem(dc, fx.Swapped[i], Position(i));
+                if (i != fx.Move.From && i != fx.Move.To) Stone(dc, fx.Swapped[i], Position(i));
                 continue;
             }
-            Gem(dc, Game.Grid[i], Position(i), i == source ? 1.08 : 1);
+            Stone(dc, Game.Grid[i], Position(i), i == source ? 1.08 : 1);
         }
         if (effect is { } animation) DrawEffect(dc, animation, swap, clear);
         if (Hint is Play hint && hint.From < Bank)
@@ -158,7 +208,28 @@ internal sealed class JewelBoard : Board
             dc.Pop();
             dc.Pop();
         }
-        if (dragging) Gem(dc, pressed < Bank ? Game.Grid[pressed] : pressed - Bank + 1, Pointer, 1.13);
+        if (dragging) Stone(dc, pressed < Bank ? Game.Grid[pressed] : pressed - Bank + 1, Pointer, 1.13);
+    }
+
+    private void DrawCascade(DrawingContext dc, Effect fx)
+    {
+        double t = (elapsed.Elapsed.TotalMilliseconds - 120) / WaveTime;
+        int index = Math.Min((int)t, Game.Waves.Count - 1);
+        t = Math.Min(1, t - index);
+        var wave = Game.Waves[index];
+        var before = index == 0 ? fx.Swapped : Game.Waves[index - 1].Grid;
+        dc.PushClip(new RectangleGeometry(new Rect(Left + Offset, Top, Edge * Step, Edge * Step)));
+        for (int i = 0; i < Bank; i++)
+        {
+            if (t < .4)
+                Stone(dc, before[i], Position(i), (wave.Removed & (1UL << i)) == 0 ? 1 : 1 - t / .4);
+            else
+            {
+                double fall = (t - .4) / .6;
+                Stone(dc, wave.Grid[i], Position(i) - new Vector(0, wave.Fall[i] * Step * (1 - fall * fall)));
+            }
+        }
+        dc.Pop();
     }
 
     private void DrawEffect(DrawingContext dc, Effect fx, double swap, double clear)
@@ -168,8 +239,8 @@ internal sealed class JewelBoard : Board
         {
             double t = swap * swap * (3 - 2 * swap);
             Point goal = Position(to);
-            if (from < Bank) Gem(dc, fx.Replaced, goal + (Position(from) - goal) * t);
-            Gem(dc, fx.Swapped[to], fx.Start + (goal - fx.Start) * t, 1.05);
+            if (from < Bank) Stone(dc, fx.Replaced, goal + (Position(from) - goal) * t);
+            Stone(dc, fx.Swapped[to], fx.Start + (goal - fx.Start) * t, 1.05);
             return;
         }
         dc.PushOpacity(1 - clear);
@@ -191,10 +262,11 @@ internal sealed class JewelBoard : Board
 
     private int Hit(Point p)
     {
-        if (p.X >= Left && p.X < Left + Edge * Step && p.Y >= Top && p.Y < Top + Edge * Step)
-            return (int)((p.Y - Top) / Step) * Edge + (int)((p.X - Left) / Step);
+        int left = Left + Offset;
+        if (p.X >= left && p.X < left + Edge * Step && p.Y >= Top && p.Y < Top + Edge * Step)
+            return (int)((p.Y - Top) / Step) * Edge + (int)((p.X - left) / Step);
         for (int i = 0; i < reserve.Length; i++)
-            if (reserve[i].Contains(p)) return Bank + i;
+            if (reserve[i].Contains(p)) return ReserveId(i);
         return -1;
     }
 
@@ -294,12 +366,26 @@ internal sealed class JewelBoard : Board
              new(-31,6), new(-37,-7), new(-36,-20), new(-25,-30), new(-10,-28)])
     ];
     private static readonly DrawingGroup[] Jewels = Cuts.Select(Facets).ToArray();
+    private static readonly DrawingGroup[] ClassicJewels =
+    [
+        Facets(Cuts[0] with { Outline = [new(-15,-34), new(15,-34), new(34,-15), new(34,15),
+            new(15,34), new(-15,34), new(-34,15), new(-34,-15)] }),
+        Facets(Cuts[1] with { Outline = [new(0,-39), new(39,0), new(0,39), new(-39,0)] }),
+        Facets(Cuts[2] with { Outline = Enumerable.Range(0, 16).Select(i =>
+            new Point(35 * Math.Cos(i * Math.PI / 8), 35 * Math.Sin(i * Math.PI / 8))).ToArray() }),
+        Facets(Cuts[3] with { Body = 0xFFD800, Light = 0xFFF86E, Outline = [new(-27,-33), new(27,-33),
+            new(33,-27), new(33,27), new(27,33), new(-27,33), new(-33,27), new(-33,-27)] }),
+        Facets(Cuts[4] with { Outline = [new(0,-40), new(21,-16), new(21,16), new(0,40), new(-21,16), new(-21,-16)] })
+    ];
 
-    internal static void Gem(DrawingContext dc, int kind, Point at, double size = 1)
+    private void Stone(DrawingContext dc, int kind, Point at, double size = 1) =>
+        Gem(dc, kind, at, size, Game.IsClassic);
+
+    internal static void Gem(DrawingContext dc, int kind, Point at, double size = 1, bool classic = false)
     {
         if (kind == 0 || size <= 0) return;
         dc.PushTransform(new MatrixTransform(size, 0, 0, size, at.X, at.Y));
-        dc.DrawDrawing(Jewels[kind - 1]);
+        dc.DrawDrawing((classic ? ClassicJewels : Jewels)[kind - 1]);
         dc.Pop();
     }
 

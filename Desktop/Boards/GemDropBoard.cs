@@ -12,16 +12,17 @@ namespace SolitaireCollection.Desktop;
 
 internal sealed class GemDropBoard : Board
 {
-    private const int Left = 253, Top = 34, W = 84, H = 79;
-    private static readonly Rect Launcher = new(1072, 542, 387, 131);
-    private static readonly Point Muzzle = new(1156, 609);
+    private readonly int Left, Top, W, H;
+    private readonly Rect Launcher;
+    private readonly Point Muzzle;
+    private readonly DrawingGroup table;
     private static readonly Brush Panel = Fade("#1B396E", "#0A1B41"), Night = Ink("#090D28"),
         Gold = Ink("#FFDD59"), Aqua = Ink("#4CF8BC");
     private static readonly Pen Rim = new(Ink("#659ADA"), 2.4);
     private static readonly Typeface Font = new(new FontFamily("Segoe UI"), FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
-    private static readonly DrawingGroup Table = MakeTable(), Broken = Stone(false),
-        Reinforced = Stone(true), Flame = MakeFlame();
+    private static readonly DrawingGroup Broken = Stone(false), Reinforced = Stone(true),
+        Flame = MakeFlame(), Log = MakeLog();
     private static readonly Geometry Stripes = Geometry.Parse("M-21,6 L6,-21 M-14,17 L17,-14 M-4,24 L24,-4");
     private static readonly Geometry Spark = Geometry.Parse("M0,-25 L6,-7 25,0 6,7 0,25 -6,7 -25,0 -6,-7 Z");
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
@@ -35,11 +36,16 @@ internal sealed class GemDropBoard : Board
     public override bool Busy => effect != null;
     private string T(string en, string fr, string es) => new Translation(en, fr, es).In(Words.Active);
     public override string Status => Aiming ? T("Choose a target", "Choisissez une cible", "Elige un objetivo") :
-        T("Clearing Blocks", "Briser les blocs", "Romper bloques") +
+        (Game.IsClassic ? T("Break the logs", "Brise les bûches", "Rompe los troncos") :
+            T("Clearing Blocks", "Briser les blocs", "Romper bloques")) +
         (Game.LevelCount == 1 ? "" : $"  ·  {Game.Level}/{Game.LevelCount}");
 
     public GemDropBoard(Session session, Words words) : base(session, words)
     {
+        (Left, Top, W, H) = Game.IsClassic ? (675, 16, 53, 52) : (253, 34, 84, 79);
+        Launcher = Game.IsClassic ? new(334, 550, 302, 171) : new(1072, 542, 387, 131);
+        Muzzle = Game.IsClassic ? new(485, 658) : new(1156, 609);
+        table = MakeTable();
         timer.Tick += (_, _) =>
         {
             if (clock.ElapsedMilliseconds >= (effect?.Shot == true ? 515 : 385)) Stop();
@@ -50,22 +56,45 @@ internal sealed class GemDropBoard : Board
     private static LinearGradientBrush Fade(string from, string to, double angle = 90) =>
         new(ColorOf(from), ColorOf(to), angle);
 
-    private static Point Center(int i) => new(Left + (i % GemDrop.Size + .5) * W, Top + (i / GemDrop.Size + .5) * H);
-    private static Rect Tile(int i) => new(Left + i % GemDrop.Size * W + 1.5, Top + i / GemDrop.Size * H + 1.5, W - 3, H - 3);
+    private Point Center(int i) => new(Left + (i % Game.Columns + .5) * W, Top + (i / Game.Columns + .5) * H);
+    private Rect Tile(int i) => new(Left + i % Game.Columns * W + 1.5, Top + i / Game.Columns * H + 1.5, W - 3, H - 3);
 
-    private static DrawingGroup MakeTable()
+    private DrawingGroup MakeTable()
     {
         var image = new DrawingGroup();
         using (var d = image.Open())
         {
-            d.DrawRoundedRectangle(Ink("#081A38"), null, new Rect(242, 28, 778, 731), 29, 29);
-            d.DrawRoundedRectangle(Fade("#7276BA", "#323770"), new Pen(Ink("#9B9FED"), 2.5),
-                new Rect(244, 24, 774, 730), 26, 26);
-            d.DrawRoundedRectangle(Night, new Pen(Ink("#222050"), 3), new Rect(251, 31, 760, 716), 20, 20);
-            var one = Fade("#111126", "#232345");
-            var two = Fade("#161535", "#2B2848");
-            for (int i = 0; i < Fireball; i++)
+            if (Game.IsClassic)
+                d.DrawRoundedRectangle(Ink("#E61B102C"), new Pen(Ink("#B689CE"), 3),
+                    new Rect(Left - 8, Top - 8, W * Game.Columns + 16, H * Game.Rows + 16), 18, 18);
+            else
+            {
+                d.DrawRoundedRectangle(Ink("#081A38"), null, new Rect(242, 28, 778, 731), 29, 29);
+                d.DrawRoundedRectangle(Fade("#7276BA", "#323770"), new Pen(Ink("#9B9FED"), 2.5),
+                    new Rect(244, 24, 774, 730), 26, 26);
+                d.DrawRoundedRectangle(Night, new Pen(Ink("#222050"), 3), new Rect(251, 31, 760, 716), 20, 20);
+            }
+            var one = Game.IsClassic ? Fade("#2C1745", "#442955") : Fade("#111126", "#232345");
+            var two = Game.IsClassic ? Fade("#201332", "#381D4C") : Fade("#161535", "#2B2848");
+            for (int i = 0; i < Game.Grid.Count; i++)
                 d.DrawRoundedRectangle((i & 1) == 0 ? one : two, null, Tile(i), 9, 9);
+        }
+        image.Freeze();
+        return image;
+    }
+
+    private static DrawingGroup MakeLog()
+    {
+        var image = new DrawingGroup();
+        using (var d = image.Open())
+        {
+            d.DrawRoundedRectangle(Fade("#B55829", "#56210E"), new Pen(Ink("#351209"), 3),
+                new Rect(-38, -35, 76, 73), 21, 21);
+            d.DrawEllipse(Fade("#FFD68B", "#BB642E"), new Pen(Ink("#76330D"), 5), new Point(0, -3), 34, 32);
+            foreach (int r in new[] { 10, 18, 26 })
+                d.DrawEllipse(null, new Pen(Ink("#B28F421B"), 2.5), new Point(1, -3), r, r - 2);
+            d.DrawGeometry(Ink("#733314"), null, Geometry.Parse("M-29,-22 L-8,-10 -25,-26Z M29,18 L14,6 23,23Z"));
+            d.DrawGeometry(null, new Pen(Ink("#FFDEA1"), 3), Geometry.Parse("M-29,-10 Q-22,-34 8,-31"));
         }
         image.Freeze();
         return image;
@@ -118,13 +147,51 @@ internal sealed class GemDropBoard : Board
         return image;
     }
 
-    private static void DrawCell(DrawingContext d, Cell cell, Point at, double scale = 1)
+    private static readonly DrawingGroup[] Crystals =
+    [
+        Crystal("#70FCFF", "#00CFF4", "#0253A2", "M-35,-14 L-15,-35 15,-35 35,-14 35,14 15,35 -15,35 -35,14Z"),
+        Crystal("#FF9DEA", "#F629BC", "#90027C", "M0,-40 L39,0 0,40 -39,0Z"),
+        Crystal("#FFF497", "#FFB511", "#A44002", "M-25,-32 L25,-32 32,-25 32,25 25,32 -25,32 -32,25 -32,-25Z"),
+        Crystal("#A7FF9B", "#27DC67", "#007147", "M0,-39 L33,-20 33,20 0,39 -33,20 -33,-20Z")
+    ];
+
+    private static DrawingGroup Crystal(string light, string body, string dark, string outline)
     {
-        if (cell.Armor == 0) JewelBoard.Gem(d, cell.Color, at, scale * .93);
-        if (cell.Armor == 0 && cell.Special == Power.None) return;
+        var image = new DrawingGroup();
+        var shape = Geometry.Parse(outline);
+        using (var d = image.Open())
+        {
+            d.DrawGeometry(Fade(light, dark, 68), new Pen(Ink(light), 2), shape);
+            d.PushClip(shape);
+            d.DrawGeometry(Ink(dark), null, Geometry.Parse("M-40,25 L0,-4 37,-28 27,26 -38,-23Z"));
+            d.DrawGeometry(Ink(body), null, Geometry.Parse("M-38,0 L0,-33 36,3 0,31Z"));
+            d.PushTransform(new ScaleTransform(.64, .64));
+            d.DrawGeometry(Fade(light, body, 50), new Pen(Ink(light), 1.5), shape);
+            d.Pop();
+            d.DrawGeometry(Ink("#85FFFFFF"), null, Geometry.Parse("M-38,-25 L27,-35 -23,3Z"));
+            d.Pop();
+            d.DrawGeometry(Brushes.White, null, Geometry.Parse("M-18,-31 L-16,-23 -9,-21 -16,-19 -18,-11 -20,-19 -27,-21 -20,-23Z"));
+        }
+        image.Freeze();
+        return image;
+    }
+
+    private void DrawCell(DrawingContext d, Cell cell, Point at, double scale = 1)
+    {
+        if (Game.IsClassic) scale *= .61;
+        else if (cell.Armor == 0) JewelBoard.Gem(d, cell.Color, at, scale * .93);
         d.PushTransform(new MatrixTransform(scale, 0, 0, scale, at.X, at.Y));
-        if (cell.Armor > 0) d.DrawDrawing(cell.Armor == 1 ? Broken : Reinforced);
-        else
+        if (cell.Armor > 0)
+        {
+            d.DrawDrawing(Game.IsClassic ? Log : cell.Armor == 1 ? Broken : Reinforced);
+            if (Game.IsClassic && cell.Armor > 1)
+            {
+                d.DrawEllipse(Ink("#C8441C0D"), null, new Point(0, -2), 23, 23);
+                TextAt(d, cell.Armor.ToString(), -11, -2, 38);
+            }
+        }
+        else if (Game.IsClassic) d.DrawDrawing(Crystals[cell.Color - 1]);
+        if (cell.Special != Power.None)
         {
             d.DrawEllipse(new RadialGradientBrush(ColorOf("#B6FFFFFF"), Colors.Transparent), null, new(), 45, 45);
             if (cell.Special is Power.Row or Power.Column)
@@ -175,10 +242,10 @@ internal sealed class GemDropBoard : Board
                 new Rect(1102, 451, 218.0 * Game.Collected / goal, 25), 8, 8);
         TextAt(d, $"{Game.Collected} / {goal}", 1436, 464, 28, Aqua, true, 104);
 
-        bool suggested = Hint?.From == Fireball;
+        bool suggested = Hint is { From: Fireball, To: >= 0 };
         d.PushOpacity(Game.Fireballs == 0 ? .55 : 1);
         d.DrawRoundedRectangle(Aiming ? Fade("#8F451C", "#342243") : Panel,
-            suggested || Aiming ? new Pen(Gold, 4) : hover == Fireball ? new Pen(Aqua, 3) : Rim, Launcher, 18, 18);
+            suggested || Aiming ? new Pen(Gold, 4) : hover == Game.Grid.Count ? new Pen(Aqua, 3) : Rim, Launcher, 18, 18);
         d.PushTransform(new TranslateTransform(Muzzle.X, Muzzle.Y));
         d.DrawDrawing(Flame);
         d.Pop();
@@ -191,14 +258,56 @@ internal sealed class GemDropBoard : Board
         d.Pop();
     }
 
+    private void ClassicPanel(DrawingContext d)
+    {
+        var purple = Fade("#EF613480", "#F12F154A");
+        var rim = new Pen(Ink("#CCA8F6"), 2);
+        void Box(int y, int h) => d.DrawRoundedRectangle(purple, rim, new Rect(334, y, 302, h), 18, 18);
+        Box(39, 81);
+        TextAt(d, T("Moves left", "Coups restants", "Movimientos"), 354, 80, 26, max: 179);
+        TextAt(d, Game.MovesLeft.ToString(), 615, 80, 37, Game.MovesLeft <= 3 ? Gold : Aqua, true, 76);
+        Box(135, 81);
+        DrawCell(d, new Cell(0, Armor: 1), new Point(380, 175), 1.18);
+        TextAt(d, T("Logs", "Bûches", "Troncos"), 425, 175, 27);
+        TextAt(d, Game.Blockers.ToString(), 615, 175, 37, Aqua, true);
+
+        void Reward(int y, Cell icon, string label, int amount, int goal)
+        {
+            Box(y, 137);
+            DrawCell(d, icon, new Point(380, y + 42), 1.15);
+            TextAt(d, label, 424, y + 44, 26, Gold, max: 194);
+            d.DrawRoundedRectangle(Night, null, new Rect(355, y + 89, 154, 19), 9, 9);
+            if (amount > 0) d.DrawRoundedRectangle(Fade("#92FFE2", "#10CC83"), null,
+                new Rect(357, y + 91, 150.0 * amount / goal, 15), 7, 7);
+            TextAt(d, $"{amount} / {goal}", 615, y + 98, 25, Brushes.White, true, 97);
+        }
+        Reward(231, new Cell(Game.MissionColor), T("+20 moves", "+20 coups", "+20 movimientos"), Game.Collected, Game.MissionGoal);
+        Reward(383, new Cell(2, Power.Star), T("+1 fireball", "+1 boule de feu", "+1 bola de fuego"), Game.Activated, SpecialGoal);
+
+        d.DrawRoundedRectangle(Aiming ? Fade("#8F451C", "#342243") : purple,
+            Hint is { From: Fireball, To: >= 0 } || Aiming ? new Pen(Gold, 4) :
+            hover == Game.Grid.Count ? new Pen(Aqua, 3) : rim, Launcher, 18, 18);
+        TextAt(d, T("Fireballs", "Boules de feu", "Bolas de fuego"), 355, 585, 27, max: 182);
+        TextAt(d, $"{Game.Fireballs} / {Game.Capacity}", 615, 585, 25, Gold, true);
+        for (int i = 0; i < Game.Capacity; i++)
+        {
+            d.PushTransform(new MatrixTransform(.81, 0, 0, .81, Muzzle.X + (i - 1) * 86, Muzzle.Y));
+            d.PushOpacity(i < Game.Fireballs ? 1 : .22);
+            d.DrawDrawing(Flame);
+            d.Pop();
+            d.Pop();
+        }
+    }
+
     public override void Draw(DrawingContext d)
     {
-        d.DrawDrawing(Table);
-        PanelInfo(d);
+        d.DrawDrawing(table);
+        if (Game.IsClassic) ClassicPanel(d);
+        else PanelInfo(d);
         if (effect is { } fx) { DrawEffect(d, fx); return; }
         var action = Hint ?? (Aiming ? new Play(Fireball, hover) : new Play(hover));
         Burst? preview = Game.Preview(action);
-        for (int i = 0; i < Fireball; i++) DrawCell(d, Game.Grid[i], Center(i));
+        for (int i = 0; i < Game.Grid.Count; i++) DrawCell(d, Game.Grid[i], Center(i));
         if (preview == null) return;
         var border = new Pen(Hint != null || Aiming ? Gold : Aqua, Hint != null ? 4 : 2.5);
         foreach (int cell in preview.Cells) d.DrawRoundedRectangle(null, border, Tile(cell), 10, 10);
@@ -210,7 +319,7 @@ internal sealed class GemDropBoard : Board
         if (ms < 125)
         {
             double t = Math.Max(0, ms / 125);
-            for (int i = 0; i < Fireball; i++)
+            for (int i = 0; i < Game.Grid.Count; i++)
             {
                 if (!fx.Hit[i]) { DrawCell(d, fx.Before[i], Center(i)); continue; }
                 d.PushOpacity(1 - t);
@@ -235,7 +344,7 @@ internal sealed class GemDropBoard : Board
         }
         double progress = Math.Clamp((ms - 125) / 260, 0, 1);
         double drop = (1 - progress * progress) * H;
-        for (int i = 0; i < Fireball; i++)
+        for (int i = 0; i < Game.Grid.Count; i++)
         {
             // Negative offsets are newly generated gems entering a column segment.
             int rows = fx.Fall[i];
@@ -253,31 +362,31 @@ internal sealed class GemDropBoard : Board
         var before = Game.Grid.ToArray();
         int level = Game.Level;
         if (!Commit(action)) return;
-        bool[] hit = new bool[Fireball];
+        bool[] hit = new bool[before.Length];
         foreach (int cell in burst.Cells) hit[cell] = true;
-        int[] fall = new int[Fireball];
+        int[] fall = new int[before.Length];
         Array.Fill(fall, -1);
         if (level == Game.Level)
-            for (int col = 0; col < GemDrop.Size; col++)
+            for (int col = 0; col < Game.Columns; col++)
             {
-                int to = Fireball - GemDrop.Size + col;
-                for (int i = to; i >= 0; i -= GemDrop.Size)
+                int to = before.Length - Game.Columns + col;
+                for (int i = to; i >= 0; i -= Game.Columns)
                 {
-                    if (Game.Grid[i].Armor > 0) { fall[i] = 0; to = i - GemDrop.Size; continue; }
+                    if (Game.Grid[i].Armor > 0) { fall[i] = 0; to = i - Game.Columns; continue; }
                     if (hit[i] && (i != action.From || burst.Created == Power.None)) continue;
-                    fall[to] = (to - i) / GemDrop.Size;
-                    to -= GemDrop.Size;
+                    fall[to] = (to - i) / Game.Columns;
+                    to -= Game.Columns;
                 }
             }
-        effect = new(before, hit, fall, action.From == Fireball, action.To);
+        effect = new(before, hit, fall, action.To >= 0, action.To);
         clock.Restart();
         timer.Start();
         Animate();
     }
 
-    private static int Hit(Point p) => Launcher.Contains(p) ? Fireball :
-        p.X >= Left && p.Y >= Top && p.X < Left + W * GemDrop.Size && p.Y < Top + H * GemDrop.Size
-            ? (int)((p.Y - Top) / H) * GemDrop.Size + (int)((p.X - Left) / W) : -1;
+    private int Hit(Point p) => Launcher.Contains(p) ? Game.Grid.Count :
+        p.X >= Left && p.Y >= Top && p.X < Left + W * Game.Columns && p.Y < Top + H * Game.Rows
+            ? (int)((p.Y - Top) / H) * Game.Columns + (int)((p.X - Left) / W) : -1;
 
     public override void Move(Point p)
     {
@@ -290,7 +399,7 @@ internal sealed class GemDropBoard : Board
     {
         if (Game.Fireballs == 0) return;
         armed = !armed;
-        if (Hint?.From != Fireball) Hint = null;
+        if (Hint is not { From: Fireball, To: >= 0 }) Hint = null;
         Refresh();
     }
 
@@ -298,7 +407,7 @@ internal sealed class GemDropBoard : Board
     {
         if (Busy) return;
         hover = Hit(p);
-        if (hover == Fireball) ToggleFireball();
+        if (hover == Game.Grid.Count) ToggleFireball();
         else if (hover >= 0) PlayMove(Aiming ? new(Fireball, hover) : new(hover));
         else if (armed) ToggleFireball();
     }

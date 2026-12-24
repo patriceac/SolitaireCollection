@@ -2,7 +2,8 @@ namespace SolitaireCollection.Core;
 
 public sealed class Pyramid : IRound
 {
-    public const int Stock = 28, Waste = 29, PreviousWaste = 30, MaxPasses = 3;
+    // Stock advances the pile. Its exposed card has a separate move ID so saved draws replay unchanged.
+    public const int Stock = 28, Waste = 29, PreviousWaste = 30, StockFace = 31, MaxPasses = 3;
     private readonly Card?[] cards;
     private readonly Stack<Card> stock;
     private readonly List<Card> waste = [];
@@ -10,6 +11,7 @@ public sealed class Pyramid : IRound
     public IReadOnlyList<Card?> Layout { get; }
     public bool TwoWaste { get; }
     public int StockCount => stock.Count;
+    public Card? StockCard => stock.TryPeek(out var card) ? card : null;
     public Card? WasteCard => waste.Count > 0 ? waste[^1] : null;
     public Card? PreviousWasteCard => TwoWaste && waste.Count > 1 ? waste[^2] : null;
     public int Pass { get; private set; } = 1;
@@ -29,6 +31,7 @@ public sealed class Pyramid : IRound
 
     private Card? Available(int id)
     {
+        if (id == StockFace) return StockCard;
         if (id == Waste) return WasteCard;
         if (id == PreviousWaste) return PreviousWasteCard;
         if (id is < 0 or >= Stock) return null;
@@ -54,7 +57,7 @@ public sealed class Pyramid : IRound
     {
         if (CanPlay(new(id))) return new Play(id);
         Play? match = null;
-        for (int other = 0; other <= PreviousWaste; other++)
+        for (int other = 0; other <= StockFace; other++)
         {
             if (!CanPlay(new(id, other))) continue;
             if (match.HasValue) return null; // Let the player choose between equal ranks.
@@ -66,12 +69,12 @@ public sealed class Pyramid : IRound
     public IEnumerable<Play> LegalMoves()
     {
         if (IsWon) yield break;
-        for (int id = 0; id <= PreviousWaste; id++)
+        for (int id = 0; id <= StockFace; id++)
         {
             if (!IsExposed(id)) continue;
             if (CanPlay(new(id))) yield return new Play(id);
             else
-                for (int other = id + 1; other <= PreviousWaste; other++)
+                for (int other = id + 1; other <= StockFace; other++)
                     if (CanPlay(new(id, other))) yield return new Play(id, other);
         }
         if (CanPlay(new(Stock))) yield return new Play(Stock);
@@ -103,6 +106,7 @@ public sealed class Pyramid : IRound
 
     private void Remove(int id)
     {
+        if (id == StockFace) { stock.Pop(); return; }
         if (id >= Waste)
         {
             waste.RemoveAt(waste.Count - (id == Waste ? 1 : 2));

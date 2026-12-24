@@ -16,6 +16,8 @@ internal static class WordGamesTests
                 if (game.Trace(word) is not { } tiles || game.Spell(tiles) == null)
                     throw new Exception($"Missing supplemental dictionary word in {language}.");
             }
+            if (mode == WordGames.Grid && game.Points("TABLE") != 13)
+                throw new Exception("Grid scores should add the displayed tile values.");
             if (mode == WordGames.Crossword)
             {
                 var open = game.Clues[0].Cells[0];
@@ -31,6 +33,8 @@ internal static class WordGamesTests
                     game.Hint() is not Play first || game.Spell(game.Trace(game.Read(WordGames.Path(first)))!) != first ||
                     !game.TryPlay(first) || game.TryPlay(first))
                     throw new Exception("Tile reuse, adjacency, typed word or duplicate word check failed.");
+                if (game.Score != (mode == WordGames.Grid ? game.Found[0].Sum(WordGames.LetterValue) : 10))
+                    throw new Exception("Only Word Paths scores by letter value.");
             }
             for (int i = 0; i < 81 && game.Hint() is Play step; i++)
                 if (!game.TryPlay(step)) throw new Exception("Word game hint is invalid.");
