@@ -8,8 +8,8 @@ Ultimate Word Games includes Word Paths, Word Twister and Crosswords, with offli
 
 Choose one download for **64-bit Windows**. Both include all 15 games and the .NET runtime.
 
-- **[Download the installer (v1.2.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.2.0/SolitaireCollection-1.2.0-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
-- **[Download the portable app (v1.2.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.2.0/SolitaireCollection.exe)** to play without installing.
+- **[Download the installer (v1.2.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.2.1/SolitaireCollection-1.2.1-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
+- **[Download the portable app (v1.2.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.2.1/SolitaireCollection.exe)** to play without installing.
 
 Both files are self-signed and timestamped by DigiCert. Windows may show an unknown publisher warning. See the [latest release](https://github.com/patriceac/SolitaireCollection/releases/latest) for release notes and SHA-256 checksums.
 
@@ -49,7 +49,9 @@ The app follows the Windows display language by default. Choose English, [French
 
 Select a cover to start a game, resume a saved round or play today's challenge. The house button returns to the collection. Daily and regular games are saved separately in `%LOCALAPPDATA%\SolitaireCollection\library.json`.
 
-The five card games default to **Winnable deal**. Choose **Random deal** for unrestricted shuffles. Four-suit Spider draws from 28 verified deals in winnable mode. **Solver** follows hints on a copy of the current position. If it finds a win, it highlights the first move and shows the number of moves in that solution. Other solutions may exist even when the solver cannot find one. **Undo all** returns to the opening deal and keeps your redo history.
+The five card games default to **Winnable deal**. Choose **Random deal** for unrestricted shuffles. Four-suit Spider draws from 28 verified deals in winnable mode. **Solver** follows hints on a copy of the current position. If it finds a win, it highlights the first move and shows the number of moves in that solution. Other solutions may exist even when the solver cannot find one.
+
+The card toolbar has five buttons. **New** opens the deal selector. **Undo All** returns to the opening deal and keeps your redo history. Open **More** on the right for Restart, Redo and, in Klondike and FreeCell, Auto-finish. Use the arrow on the left to hide or show the toolbar.
 
 Try **Classic** for 60 shots in Bubble, cascades in Jewel, a 10 × 10 board in Gravity Blocks, log missions in Gem Drop or nine mines in an 8 × 8 field. Sudoku also offers irregular regions. In Jigsaw, pick an image and use **Edges** to work on the border first. Mahjong 3D offers five towers on one clock.
 

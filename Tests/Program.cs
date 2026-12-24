@@ -122,6 +122,12 @@ for (int option = 0; option < Session.Options(kind); option++)
     var restored = Session.Restore(JsonSerializer.Deserialize<SavedRound>(json)!);
     Check(restored.Round.Hint() == opening && restored.Redo() &&
           (restored.Round.Hint(), restored.Round.Score) == expected, $"{kind} resume changed the deal.");
+    if (kind <= GameKind.TriPeaks)
+    {
+        restored.UndoAll();
+        Check(!restored.CanUndo && restored.CanRedo && restored.Redo() && restored.Round.Score == expected.Score,
+              $"{kind} must keep Redo available after Undo All.");
+    }
     restored.Restart();
     Check(!restored.CanRedo && restored.Moves == 0 && restored.Round.Hint() == opening,
           $"{kind} restart changed the deal.");

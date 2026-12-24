@@ -71,6 +71,8 @@ internal sealed partial class MainWindow : Window
             }), null, Timeout.Infinite, false);
         stage.Children.Add(scene);
         var frame = new Grid();
+        frame.Children.Add(cardHeader);
+        frame.Children.Add(cardBar);
         frame.Children.Add(backdrop);
         frame.Children.Add(new Viewbox { Child = stage, Stretch = Stretch.Uniform });
         frame.SizeChanged += (_, _) => ExtendBackground();
@@ -92,6 +94,7 @@ internal sealed partial class MainWindow : Window
     {
         double width = backdrop.ActualWidth, height = backdrop.ActualHeight;
         backdrop.Children.Clear();
+        SizeCardBars(width, height);
         double scale = height / HeightUnits;
         if (width <= WidthUnits * scale || height == 0) return;
         double side = (width - WidthUnits * scale) * .5 + 1;
@@ -106,10 +109,10 @@ internal sealed partial class MainWindow : Window
                 Band(Ink(left ? "#0C3874" : "#0A3164"), 69, CoverTop - 69);
                 Band(EdgeGradient(left), CoverTop, CoverHeight);
             }
-            else
+            else if (!PlayingCards)
             {
-                Band(TableBand, 0, 78);
-                Band(TableBand, 851, 90);
+                Band(Navy, 0, 78);
+                Band(Navy, 851, 90);
             }
         }
         if (overlay != null) backdrop.Put(Box(Ink("#AF010D23"), width, height), 0, 0);

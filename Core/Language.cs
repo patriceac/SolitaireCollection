@@ -29,7 +29,7 @@ public enum Label
     ShowSolution, FinishHint, ChooseGame, NoStats, ResumePrompt, NewBest, Version,
     ClassicSolitaire, Swap, Reserve, WonToday, Practice, NoHint,
     MinesRemaining, FlagMode, MineHit, TimeUp, InProgress, FindWords, Shots, UndoAll, Next, Edges, Level,
-    Winnable, RandomDeal, Solver, SolvedIn, NoLine
+    Winnable, RandomDeal, Solver, SolvedIn, NoLine, New, More, HideTools, ShowTools
 }
 
 public sealed class Words
@@ -77,12 +77,16 @@ public sealed class Words
         [Label.Close] = new("Close", "Fermer", "Cerrar"),
         [Label.HowTo] = new("How to play", "Règles du jeu", "Cómo jugar"),
         [Label.NewGame] = new("New game", "Nouvelle partie", "Nueva partida"),
+        [Label.New] = new("New", "Nouveau", "Nueva"),
+        [Label.More] = new("More", "Plus", "Más"),
+        [Label.HideTools] = new("Hide toolbar", "Masquer la barre d’outils", "Ocultar barra de herramientas"),
+        [Label.ShowTools] = new("Show toolbar", "Afficher la barre d’outils", "Mostrar barra de herramientas"),
         [Label.SelectMode] = new("Choose a mode", "Choisis un mode", "Elige un modo"),
         [Label.Start] = new("Play", "Jouer", "Jugar"),
         [Label.Resume] = new("Resume", "Reprendre", "Reanudar"),
         [Label.Restart] = new("Restart", "Recommencer", "Reiniciar"),
         [Label.Undo] = new("Undo", "Annuler", "Deshacer"),
-        [Label.UndoAll] = new("Undo all", "Tout annuler", "Deshacer todo"),
+        [Label.UndoAll] = new("Undo All", "Tout annuler", "Deshacer todo"),
         [Label.Winnable] = new("Winnable deal", "Partie gagnable", "Partida con solución"),
         [Label.RandomDeal] = new("Random deal", "Partie aléatoire", "Partida aleatoria"),
         [Label.Solver] = new("Solver", "Solveur", "Solucionador"),
