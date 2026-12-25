@@ -5,7 +5,8 @@ namespace SolitaireCollection.Core;
 public sealed class Sudoku : IRound
 {
     private const int AllDigits = 0x1ff;
-    public const int Irregular = 3;
+    public const int Irregular = 3, Expert = 4, Master = 5, Grandmaster = 6;
+    private int branches;
     private readonly int[] regions;
     private readonly int[][] peers;
     private readonly int[] solution = new int[81], entries, notes = new int[81];
@@ -18,8 +19,12 @@ public sealed class Sudoku : IRound
 
     public Sudoku(int seed, int option = 0)
     {
-        int target = option switch { 0 => 42, 1 or Irregular => 34, 2 => 27, _ => throw new ArgumentOutOfRangeException(nameof(option)) };
-        var random = new Random(seed);
+        int target = option switch
+        {
+            0 => 42, 1 or Irregular => 34, 2 => 27, Expert => 26, Master => 25, Grandmaster => 24,
+            _ => throw new ArgumentOutOfRangeException(nameof(option))
+        };
+        var random = new Random(option < Expert ? seed : seed ^ (option * 7919));
         var used = new int[27];
         var cells = Enumerable.Range(0, 81).ToArray();
         const string shape = "000111222" + "000141222" + "030144552" +
@@ -42,20 +47,35 @@ public sealed class Sudoku : IRound
         }
         peers = cells.Select(i => cells.Where(j => i != j &&
             (i / 9 == j / 9 || i % 9 == j % 9 || Region(i) == Region(j))).ToArray()).ToArray();
-        var puzzle = (int[])solution.Clone();
-        random.Shuffle(cells);
-        int clues = 81;
-        foreach (int i in cells)
+        // For advanced levels also rate the work to prove uniqueness. Count
+        // branching choices, not forced placements, and bound generation for undo.
+        int difficulty = option switch { Expert => 40, Master => 125, Grandmaster => 350, _ => 0 };
+        int[] puzzle = [];
+        int best = int.MaxValue;
+        for (int attempt = 0; attempt < 32; attempt++)
         {
-            Toggle(used, i, Bit(puzzle[i]));
-            puzzle[i] = 0;
-            if (Search(puzzle, used) == 1)
+            var grid = (int[])solution.Clone();
+            var masks = (int[])used.Clone();
+            random.Shuffle(cells);
+            int clues = 81, effort = 0;
+            foreach (int i in cells)
             {
-                if (--clues == target) break;
-                continue;
+                Toggle(masks, i, Bit(grid[i]));
+                grid[i] = 0;
+                branches = 0;
+                if (Search(grid, masks) == 1)
+                {
+                    effort = branches;
+                    if (--clues == target) break;
+                    continue;
+                }
+                grid[i] = solution[i];
+                Toggle(masks, i, Bit(grid[i]));
             }
-            puzzle[i] = solution[i];
-            Toggle(used, i, Bit(puzzle[i]));
+            if (difficulty == 0) { puzzle = grid; break; }
+            int distance = Math.Abs(effort - difficulty) + (clues - target) * difficulty / 3;
+            if (distance < best) (best, puzzle) = (distance, grid);
+            if (best <= difficulty / 3) break;
         }
         entries = (int[])puzzle.Clone();
         Puzzle = Array.AsReadOnly(puzzle);
@@ -87,6 +107,7 @@ public sealed class Sudoku : IRound
             if (count == 1) break;
         }
         if (cell == -1) return 1;
+        if (fewest > 1) branches++;
         int found = 0;
         while (choices != 0 && found < 2)
         {

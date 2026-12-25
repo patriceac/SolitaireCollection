@@ -259,7 +259,9 @@ public sealed class Words
     private static readonly Dictionary<GameKind, Translation[]> Modes = new()
     {
         [GameKind.Bubble] = [.. Levels, new("Classic · 60 shots", "Classique · 60 tirs", "Clásico · 60 tiros")],
-        [GameKind.Sudoku] = [.. Levels, new("Irregular", "Irrégulier", "Irregular")],
+        [GameKind.Sudoku] = [.. Levels, new("Irregular", "Irrégulier", "Irregular"),
+            new("Expert", "Expert", "Experto"), new("Master", "Maître", "Maestro"),
+            new("Grandmaster", "Grand maître", "Gran maestro")],
         [GameKind.Jewel] = [.. Levels, new("Classic · Cascades", "Classique · Cascades", "Clásico · Cascadas")],
         [GameKind.GravityBlocks] = [.. Levels, new("Classic · 10 × 10", "Classique · 10 × 10", "Clásico · 10 × 10")],
         [GameKind.GemDrop] = [.. Levels, new("Classic · 11 × 14", "Classique · 11 × 14", "Clásico · 11 × 14")],
@@ -282,7 +284,7 @@ public sealed class Words
         [GameKind.TriPeaks] = [new("Face down", "Cartes cachées", "Boca abajo"),
             new("Face up", "Cartes visibles", "Boca arriba")],
         [GameKind.Mahjong] = [new("Terrace", "Terrasse", "Terraza"), new("Wings", "Ailes", "Alas"),
-            new("Lantern", "Lanterne", "Farol")],
+            new("Lantern", "Lanterne", "Farol"), new("Turtle", "Tortue", "Tortuga")],
         [GameKind.Jigsaw] = [new("12 pieces", "12 pièces", "12 piezas"), new("24 pieces", "24 pièces", "24 piezas"),
             new("54 pieces", "54 pièces", "54 piezas"), new("49 pieces · Square", "49 pièces · Carré", "49 piezas · Cuadrado")]
     };

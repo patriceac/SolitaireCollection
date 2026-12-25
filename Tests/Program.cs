@@ -7,6 +7,11 @@ static void Check(bool condition, string message)
     if (!condition) throw new Exception(message);
 }
 
+CardChecks.Run();
+ArcadeChecks.Run();
+PuzzleChecks.Run();
+WordGoalChecks.Run();
+
 var game = new Klondike(42, 1);
 var stock = game.Pile(Klondike.Stock).ToArray();
 var draw = new Play(Klondike.Stock);

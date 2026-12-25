@@ -67,8 +67,9 @@ public sealed class Session
     public static int Options(GameKind kind) => kind switch
     {
         GameKind.Klondike or GameKind.Bubble or GameKind.Jewel or GameKind.GravityBlocks
-            or GameKind.Sudoku or GameKind.Jigsaw or GameKind.GemDrop or GameKind.Mahjong3D
+            or GameKind.Mahjong or GameKind.Jigsaw or GameKind.GemDrop or GameKind.Mahjong3D
             or GameKind.Minesweeper => 4,
+        GameKind.Sudoku => 7,
         GameKind.FreeCell => 1,
         GameKind.Pyramid or GameKind.TriPeaks => 2,
         _ => 3

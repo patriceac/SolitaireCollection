@@ -113,8 +113,10 @@ public sealed class Spider : IRound
         int value = target.Count > 0 ? 5 : 0;
         if (target.Count > 0 && target[^1].Suit == source[index].Suit)
         {
-            if (target.Count - RunStart(to) + source.Count - index == 13) return 200;
-            value += 40 + source.Count - index;
+            // Among equal-rank destinations, extend the longest suited run.
+            int joined = target.Count - RunStart(to) + source.Count - index;
+            if (joined == 13) return 200;
+            value += 40 + joined;
         }
         if (index == hidden[from] && index > 0) value += 60;
         else if (index > RunStart(from)) value -= 50;

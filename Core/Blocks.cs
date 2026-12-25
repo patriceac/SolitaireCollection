@@ -38,6 +38,7 @@ public sealed class Blocks : IRound
     public int Power { get; private set; }
     public int Lines { get; private set; }
     public int Streak { get; private set; }
+    public int Multiplier => 1 + 2 * Streak;
     public int LastClear { get; private set; }
     public int Score { get; private set; }
     public bool CanGravity => Power >= PowerCost &&
@@ -123,6 +124,26 @@ public sealed class Blocks : IRound
         }
     }
 
+    private (int Rows, int Columns) Completed(int[] board)
+    {
+        int rows = (1 << Size) - 1, cols = rows;
+        for (int i = 0; i < board.Length; i++)
+            if (board[i] == 0)
+            {
+                rows &= ~(1 << (i / Size));
+                cols &= ~(1 << (i % Size));
+            }
+        return (rows, cols);
+    }
+
+    public (int Rows, int Columns) PreviewLines(Play action)
+    {
+        if (!CanPlay(action) || Slot(action.From) is not Piece piece) return default;
+        int[] board = [.. grid];
+        foreach (int offset in piece.Cells) board[action.To + offset] = piece.Color;
+        return Completed(board);
+    }
+
     private (int Lines, int Gems) Apply(Play action, int[] board, bool[] jewels)
     {
         if (Slot(action.From) is Piece piece)
@@ -138,13 +159,7 @@ public sealed class Blocks : IRound
         {
             if (action.From == -1) Drop(board, jewels);
             // Mark both axes before removing anything, so a crossing scores both lines.
-            int rows = (1 << Size) - 1, cols = rows;
-            for (int i = 0; i < board.Length; i++)
-                if (board[i] == 0)
-                {
-                    rows &= ~(1 << (i / Size));
-                    cols &= ~(1 << (i % Size));
-                }
+            var (rows, cols) = Completed(board);
             if ((rows | cols) == 0) break;
             lines += BitOperations.PopCount((uint)rows) + BitOperations.PopCount((uint)cols);
             for (int i = 0; i < board.Length; i++)
@@ -175,8 +190,8 @@ public sealed class Blocks : IRound
         Power = Math.Min(PowerCost, Power + collected);
         LastClear = lines;
         Lines += lines;
+        Score += 10 * lines * (GemGoal > 0 ? Multiplier : lines + Streak + 1);
         Streak = lines == 0 ? 0 : Streak + 1;
-        Score += 10 * lines * (lines + Streak);
         return true;
     }
 

@@ -146,12 +146,13 @@ internal sealed partial class MainWindow
             Select(Random.Shared.Next(4));
         }
         // Keep the original mode numbers stable for saved games.
-        int first = kind is GameKind.Bubble or GameKind.Jewel or GameKind.GravityBlocks or GameKind.Jigsaw
+        int first = kind is GameKind.Mahjong or GameKind.Bubble or GameKind.Jewel or GameKind.GravityBlocks or GameKind.Jigsaw
             or GameKind.GemDrop or GameKind.Mahjong3D or GameKind.Minesweeper ? 3 : 0;
         int last = Settings.LastMode.GetValueOrDefault(kind, first);
         for (int i = 0; i < Session.Options(kind); i++)
         {
-            int mode = (first + i) % Session.Options(kind);
+            int mode = kind == GameKind.Sudoku ? (i switch { < 3 => i, 6 => 3, _ => i + 1 })
+                                               : (first + i) % Session.Options(kind);
             void Begin()
             {
                 void Start() => Enter(library.New(kind, mode, picture: picture));

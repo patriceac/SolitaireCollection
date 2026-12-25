@@ -8,8 +8,8 @@ Ultimate Word Games includes Word Paths, Word Twister and Crosswords, with offli
 
 Choose one download for **64-bit Windows**. Both include all 15 games and the .NET runtime.
 
-- **[Download the installer (v1.2.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.2.1/SolitaireCollection-1.2.1-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
-- **[Download the portable app (v1.2.1)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.2.1/SolitaireCollection.exe)** to play without installing.
+- **[Download the installer (v1.3.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.3.0/SolitaireCollection-1.3.0-x64-Setup.exe)** to install or update Solitaire Collection and keep your saved games.
+- **[Download the portable app (v1.3.0)](https://github.com/patriceac/SolitaireCollection/releases/download/v1.3.0/SolitaireCollection.exe)** to play without installing.
 
 Both files are self-signed and timestamped by DigiCert. Windows may show an unknown publisher warning. See the [latest release](https://github.com/patriceac/SolitaireCollection/releases/latest) for release notes and SHA-256 checksums.
 
@@ -31,15 +31,15 @@ The game boards below are rendered from rounds in progress. Select a screenshot 
 
 | Mahjong | Bubble |
 | :---: | :---: |
-| ![Mahjong with a matching pair of South wind tiles highlighted](Design/Gameplay/06-Mahjong.png) | ![Bubble with a bank shot aimed off the right wall](Design/Gameplay/07-Bubble.png) |
+| ![Turtle Mahjong with 128 tiles remaining](Design/Gameplay/06-Mahjong.png) | ![Bubble with a dotted aiming line and three reserve bubbles](Design/Gameplay/07-Bubble.png) |
 | **Jewel** | **Gravity Blocks** |
 | ![Jewel with a suggested swap, three target colors and a bonus jewel](Design/Gameplay/08-Jewel.png) | ![Gravity Blocks with a ten-by-ten board, three playable pieces and a preview](Design/Gameplay/09-GravityBlocks.png) |
 | **Sudoku** | **Jigsaw** |
-| ![Irregular Sudoku with pencil marks and the selected five highlighted](Design/Gameplay/10-Sudoku.png) | ![Square Jigsaw showing a seaside village with 19 of 49 pieces in place](Design/Gameplay/11-Jigsaw.png) |
+| ![Classic Sudoku on Expert with the first cell selected](Design/Gameplay/10-Sudoku.png) | ![Square Jigsaw showing a garden with 14 of 49 pieces in place](Design/Gameplay/11-Jigsaw.png) |
 | **Gem Drop** | **Mahjong 3D** |
-| ![Gem Drop with nine logs left and three fireballs ready](Design/Gameplay/12-GemDrop.png) | ![Mahjong 3D with a double multiplier in the first of five towers](Design/Gameplay/13-Mahjong3D.png) |
+| ![Gem Drop with five logs left and three fireballs ready](Design/Gameplay/12-GemDrop.png) | ![Mahjong 3D with a fourfold multiplier in the first of five towers](Design/Gameplay/13-Mahjong3D.png) |
 | **Ultimate Word Games** | **Minesweeper** |
-| ![Tracing MOON in Word Paths after finding five words](Design/Gameplay/14-WordGames.png) | ![Classic Minesweeper with three flags and six mines remaining](Design/Gameplay/15-Minesweeper.png) |
+| ![Word Paths with two stars earned after finding three words](Design/Gameplay/14-WordGames.png) | ![Classic Minesweeper with nine mines after the opening reveal](Design/Gameplay/15-Minesweeper.png) |
 
 Ultimate Word Games also includes [Word Twister](Design/Gameplay/14-WordTwister.png) and [Crosswords](Design/Gameplay/14-Crosswords.png).
 
@@ -53,7 +53,7 @@ The five card games default to **Winnable deal**. Choose **Random deal** for unr
 
 The card toolbar has five buttons. **New** opens the deal selector. **Undo All** returns to the opening deal and keeps your redo history. Open **More** on the right for Restart, Redo and, in Klondike and FreeCell, Auto-finish. Use the arrow on the left to hide or show the toolbar.
 
-Try **Classic** for 60 shots in Bubble, cascades in Jewel, a 10 × 10 board in Gravity Blocks, log missions in Gem Drop or nine mines in an 8 × 8 field. Sudoku also offers irregular regions. In Jigsaw, pick an image and use **Edges** to work on the border first. Mahjong 3D offers five towers on one clock.
+Try **Classic** for 60 shots in Bubble, cascades in Jewel, a 10 × 10 board in Gravity Blocks, log missions in Gem Drop or nine mines in an 8 × 8 field. Sudoku offers six Classic difficulties and irregular regions. Right-click a digit to toggle a pencil mark. In Jigsaw, pick an image and use **Edges** to work on the border first. Mahjong includes the 144-tile Turtle layout. Mahjong 3D offers five towers on one clock. In either game, press Enter to play the hinted pair.
 
 | Key | Action |
 | --- | --- |

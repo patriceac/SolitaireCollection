@@ -101,8 +101,6 @@ public sealed class FreeCell : IRound
     {
         var (from, to, index) = move;
         if (to >= Foundation) return 100;
-        if (to >= Cell && from >= Cell || to < Cell && piles[to].Count == 0 && index == 0 && from < Cell)
-            return -100;
         int value = to >= Cell ? 0 : piles[to].Count == 0 ? 10 : 30;
         if (from >= Cell || index == 0) value += 20;
         else
@@ -115,7 +113,9 @@ public sealed class FreeCell : IRound
         return value;
     }
 
-    public Play? Tap(int from, int index) => LegalMoves().Where(m => m.From == from && m.Index == index)
+    // A tap should not merely swap two equivalent empty spaces. Explicit drags still can.
+    public Play? Tap(int from, int index) => LegalMoves().Where(m => m.From == from && m.Index == index &&
+        (m.To >= Foundation || index > 0 || piles[m.To].Count > 0 || (from < Cell) != (m.To < Cell)))
         .OrderByDescending(Priority).Select(m => (Play?)m).FirstOrDefault();
 
     public Play? Hint()

@@ -23,7 +23,7 @@ internal sealed class GemDropBoard : Board
         FontWeights.SemiBold, FontStretches.Normal);
     private static readonly DrawingGroup Broken = Stone(false), Reinforced = Stone(true),
         Flame = MakeFlame(), Log = MakeLog();
-    private static readonly Geometry Stripes = Geometry.Parse("M-21,6 L6,-21 M-14,17 L17,-14 M-4,24 L24,-4");
+    private static readonly Geometry Arrows = Geometry.Parse("M-27,0 H27 M-15,-12 L-27,0 -15,12 M15,-12 L27,0 15,12");
     private static readonly Geometry Spark = Geometry.Parse("M0,-25 L6,-7 25,0 6,7 0,25 -6,7 -25,0 -6,-7 Z");
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly Stopwatch clock = new();
@@ -196,10 +196,10 @@ internal sealed class GemDropBoard : Board
             d.DrawEllipse(new RadialGradientBrush(ColorOf("#B6FFFFFF"), Colors.Transparent), null, new(), 45, 45);
             if (cell.Special is Power.Row or Power.Column)
             {
-                if (cell.Special == Power.Row) d.PushTransform(new ScaleTransform(-1, 1));
-                d.DrawGeometry(null, new Pen(Night, 7), Stripes);
-                d.DrawGeometry(null, new Pen(Brushes.White, 5), Stripes);
-                if (cell.Special == Power.Row) d.Pop();
+                if (cell.Special == Power.Column) d.PushTransform(new RotateTransform(90));
+                d.DrawGeometry(null, new Pen(Night, 9), Arrows);
+                d.DrawGeometry(null, new Pen(Brushes.White, 5), Arrows);
+                if (cell.Special == Power.Column) d.Pop();
             }
             else if (cell.Special == Power.Bomb)
             {
@@ -305,12 +305,21 @@ internal sealed class GemDropBoard : Board
         if (Game.IsClassic) ClassicPanel(d);
         else PanelInfo(d);
         if (effect is { } fx) { DrawEffect(d, fx); return; }
-        var action = Hint ?? (Aiming ? new Play(Fireball, hover) : new Play(hover));
-        Burst? preview = Game.Preview(action);
         for (int i = 0; i < Game.Grid.Count; i++) DrawCell(d, Game.Grid[i], Center(i));
-        if (preview == null) return;
+        // An untargeted launcher action would be a regular tap on tile 81 in Classic.
+        bool targeting = (uint)hover < Game.Grid.Count;
+        Play? move = Aiming && targeting ? new Play(Fireball, hover) : Hint ?? (targeting ? new Play(hover) : null);
+        if (move is not Play action || Game.Preview(action) is not Burst preview) return;
         var border = new Pen(Hint != null || Aiming ? Gold : Aqua, Hint != null ? 4 : 2.5);
-        foreach (int cell in preview.Cells) d.DrawRoundedRectangle(null, border, Tile(cell), 10, 10);
+        var damaged = new Pen(Gold, 3) { DashStyle = DashStyles.Dash };
+        var underlay = new Pen(Night, border.Thickness + 2);
+        foreach (int cell in preview.Cells)
+        {
+            d.DrawRoundedRectangle(null, underlay, Tile(cell), 10, 10);
+            d.DrawRoundedRectangle(null, action.To < 0 && Game.Grid[cell].Armor > 1 ? damaged : border, Tile(cell), 10, 10);
+        }
+        if (preview.Created != Power.None && Game.Grid[action.From].Special == Power.None)
+            DrawCell(d, Game.Grid[action.From] with { Special = preview.Created }, Center(action.From), 1.08);
     }
 
     private void DrawEffect(DrawingContext d, Effect fx)
@@ -321,7 +330,11 @@ internal sealed class GemDropBoard : Board
             double t = Math.Max(0, ms / 125);
             for (int i = 0; i < Game.Grid.Count; i++)
             {
-                if (!fx.Hit[i]) { DrawCell(d, fx.Before[i], Center(i)); continue; }
+                if (!fx.Hit[i] || !fx.Shot && fx.Before[i].Armor > 1)
+                {
+                    DrawCell(d, fx.Before[i], Center(i));
+                    continue;
+                }
                 d.PushOpacity(1 - t);
                 DrawCell(d, fx.Before[i], Center(i), 1 - t * t);
                 if (t > 0)

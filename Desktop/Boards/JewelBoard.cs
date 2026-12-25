@@ -182,12 +182,14 @@ internal sealed class JewelBoard : Board
             if (effect != null && swap >= 1) { DrawCascade(dc, effect); return; }
         }
         else DrawPanel(dc, source, clear);
+        ulong preview = Hint is Play tip && source < 0 ? Game.Preview(tip) : Game.Preview(new(source, target));
         for (int i = 0; i < Bank; i++)
         {
             bool suggested = Hint is Play h && (h.From == i || h.To == i);
             bool legal = source >= 0 && Game.CanPlay(new Play(source, i));
             if (suggested) Light(dc, Cell(i), Gold, true);
             else if (i == source || legal) Light(dc, Cell(i), Mint, i == source || i == target);
+            else if ((preview & (1UL << i)) != 0) Light(dc, Cell(i), source < 0 ? Gold : Mint, false);
             else if (i == hover && Game.Grid[i] != 0) Light(dc, Cell(i), Sky, false);
             if (dragging && i == pressed) continue;
             if (effect is { } fx && swap < 1)
@@ -274,10 +276,11 @@ internal sealed class JewelBoard : Board
     private int Destination(Point p)
     {
         int id = Hit(p);
-        if (id != pressed || id < 0 || id >= Bank) return id;
+        if (pressed < 0 || pressed >= Bank || id < 0 || id >= Bank) return id;
         Vector d = p - anchor;
         if (Math.Max(Math.Abs(d.X), Math.Abs(d.Y)) < 30) return id;
-        return id + (Math.Abs(d.X) > Math.Abs(d.Y) ? Math.Sign(d.X) : Edge * Math.Sign(d.Y));
+        // A fast swipe still exchanges only the immediate neighbor on its main axis.
+        return pressed + (Math.Abs(d.X) > Math.Abs(d.Y) ? Math.Sign(d.X) : Edge * Math.Sign(d.Y));
     }
 
     public override void Down(Point p)

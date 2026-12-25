@@ -115,13 +115,13 @@ public sealed class Bubble : IRound
         return null;
     }
 
-    private HashSet<int> Flood(IEnumerable<int> start, int color = 0)
+    private HashSet<int> Flood(IEnumerable<int> start, int color = 0, HashSet<int>? removed = null)
     {
         var found = new HashSet<int>(start);
         Queue<int> queue = new(found);
         while (queue.TryDequeue(out int id))
             foreach (int i in Neighbors(id))
-                if (cells[i] != 0 && (color == 0 || cells[i] == color) && found.Add(i))
+                if (cells[i] != 0 && (color == 0 || cells[i] == color) && removed?.Contains(i) != true && found.Add(i))
                     queue.Enqueue(i);
         return found;
     }
@@ -167,17 +167,29 @@ public sealed class Bubble : IRound
         return true;
     }
 
+    // Include the incoming bubble. Detached clusters score, but do not earn bonus shots.
+    public (IReadOnlySet<int> Matched, int Dropped) Preview(Shot shot)
+    {
+        var group = Flood([shot.Cell], queue[0]);
+        if (group.Count < 3) return (group, 0);
+        var attached = Flood(Enumerable.Range(0, Width).Where(i => cells[i] > 0 && !group.Contains(i)), removed: group);
+        return (group, cells.Count(c => c != 0) + 1 - group.Count - attached.Count);
+    }
+
     public Play? Hint()
     {
         if (IsWon || IsLost) return null;
         var seen = new HashSet<int>();
         int best = int.MinValue;
         Play? hint = null;
-        for (int a = -MaxAngle; a <= MaxAngle; a += 10)
+        // Try straight shots first, then bank shots reaching the same cell.
+        for (int step = 0; step <= 2 * MaxAngle / 10; step++)
         {
+            int a = (step + 1) / 2 * (step % 2 == 0 ? 10 : -10);
             if (Trace(a) is not Shot shot || !seen.Add(shot.Cell)) continue;
-            int matches = Flood([shot.Cell], queue[0]).Count;
-            int quality = matches * 100 - shot.Cell / Width - shot.Path.Count;
+            var (group, dropped) = Preview(shot);
+            int quality = (group.Count + dropped * (IsClassic ? 1 : 2)) * 100 - shot.Cell / Width - shot.Path.Count;
+            if (group.Count < 3 && shot.Cell / Width == DangerRow) quality -= 1000;
             if (quality > best) (best, hint) = (quality, new Play(Shoot, a));
         }
         return hint;

@@ -33,6 +33,12 @@ internal sealed partial class MainWindow
             strip.Width = width / scale;
             bar.Height = strip.Height * scale;
         }
+        // Keep the first row close to the header when a tall window adds vertical margins.
+        if (surface != null)
+        {
+            double gap = Math.Max(0, (height * WidthUnits / width - HeightUnits) / 2);
+            Canvas.SetTop(surface, 67 - Math.Max(0, gap - 28));
+        }
         SizeBar(cardHeader, WidthUnits, 64d / 60);
         SizeBar(cardBar, 1370, 1);
     }

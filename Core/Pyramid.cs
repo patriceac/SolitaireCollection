@@ -63,7 +63,8 @@ public sealed class Pyramid : IRound
             if (match.HasValue) return null; // Let the player choose between equal ranks.
             match = new Play(id, other);
         }
-        return match;
+        // A stock card with no available partner can safely be advanced in one click.
+        return match ?? (id == StockFace && StockCount > 0 && CanPlay(new(Stock)) ? new Play(Stock) : null);
     }
 
     public IEnumerable<Play> LegalMoves()

@@ -13,7 +13,9 @@ internal static class CardArt
     private const double H = 100 / Aspect, R = Radius * 100;
     private const string Symbols = "♣♦♥♠";
     private static readonly Rect Paper = new(0, 0, 100, H);
-    private static readonly Brush Red = Ink(0xffdc091d), Black = Ink(0xff111115);
+    private static readonly Brush Red = Ink(0xffec0015), Black = Ink(0xff101011);
+    private static readonly Brush Ruby = new LinearGradientBrush(Color.FromRgb(255, 18, 30), Color.FromRgb(203, 0, 19), 90);
+    private static readonly Brush Jet = new LinearGradientBrush(Color.FromRgb(59, 59, 61), Colors.Black, 90);
     private static readonly Geometry[] Suits =
     [
         Geometry.Parse("M50,0 C68,0 79,22 65,38 C84,28 99,43 99,58 C99,80 69,89 55,67 C55,80 61,91 72,98 L28,98 C39,91 45,80 45,67 C31,89 1,80 1,58 C1,43 16,28 35,38 C21,22 32,0 50,0Z"),
@@ -77,7 +79,8 @@ internal static class CardArt
     public static void Slot(DrawingContext dc, Rect rect, string label = "", bool highlighted = false)
     {
         Begin(dc, rect);
-        dc.DrawRoundedRectangle(Ink(0x1900141e), new Pen(Ink(0x69edfff8), 2.4), Paper, R, R);
+        dc.DrawRoundedRectangle(Ink(0x1000141e), new Pen(Ink(0x56c2ffdb), 3.8),
+            new Rect(2, 2, 96, H - 4), R, R);
         var ink = Ink(0x78dfedff);
         int index = label.Length == 1 ? Symbols.IndexOf(label[0]) : -1;
         if (index >= 0)
@@ -95,10 +98,10 @@ internal static class CardArt
 
     private static void DrawPaper(DrawingContext dc)
     {
-        for (int i = 3; i >= 1; i--)
-            dc.DrawRoundedRectangle(Ink(0x1d001028), null, new Rect(-i * .53, .9, 100 + i * 1.06, H + i), R + i, R + i);
-        var paper = new LinearGradientBrush(Colors.White, Color.FromRgb(246, 249, 253), 75);
-        dc.DrawRoundedRectangle(paper, new Pen(Ink(0xffadbed1), .65), Paper, R, R);
+        for (int i = 5; i >= 1; i--)
+            dc.DrawRoundedRectangle(Ink(0x16000b13), null, new Rect(-i * .66, 1, 100 + i * 1.32, H + i * 1.18), R + i, R + i);
+        var paper = new LinearGradientBrush(Colors.White, Color.FromRgb(252, 251, 250), 75);
+        dc.DrawRoundedRectangle(paper, new Pen(Ink(0xffc7c7c9), .65), Paper, R, R);
     }
 
     private static string Rank(Card card) => card.Rank switch
@@ -140,15 +143,15 @@ internal static class CardArt
         for (int i = 0; i < 2; i++)
         {
             if (i == 1) dc.PushTransform(new RotateTransform(180, 50, H / 2));
-            Letter(dc, Rank(card), ink, 11.6, 12.45, 16.7, 17.8);
-            Pip(dc, card.Suit, ink, 11.6, 28, 13);
+            Letter(dc, Rank(card), ink, 11.6, 12.45, 16.7, 18.5);
+            Pip(dc, card.Suit, ink, 11.6, 27.5, 12.4);
             if (i == 1) dc.Pop();
         }
         if (card.Rank >= 11) return;
 
         int n = card.Rank;
         double size = n == 1 ? 46 : n <= 3 ? 20 : n <= 8 ? 21 : 19;
-        void Mark(double x, double y) => Pip(dc, card.Suit, ink, x, y, size, y > H / 2);
+        void Mark(double x, double y) => Pip(dc, card.Suit, card.IsRed ? Ruby : Jet, x, y, size, y > H / 2);
         void Pair(double y) { Mark(32, y); Mark(68, y); }
         if (n is 2 or 3) { Mark(50, 26); Mark(50, H - 26); }
         if (n >= 4) { Pair(23); Pair(H - 23); }
@@ -163,19 +166,28 @@ internal static class CardArt
     private static void DrawBack(DrawingContext dc)
     {
         dc.DrawDrawing(Base);
-        var field = new RadialGradientBrush(Color.FromRgb(33, 155, 240), Color.FromRgb(9, 71, 162))
+        var field = new RadialGradientBrush(Color.FromRgb(0, 108, 204), Color.FromRgb(0, 50, 123))
             { RadiusX = .72, RadiusY = .72 };
         dc.DrawRoundedRectangle(field, null, new Rect(3.2, 3.2, 93.6, H - 6.4), 3.6, 3.6);
         var pearl = Ink(0xdde8f7ff);
         dc.DrawRoundedRectangle(null, new Pen(pearl, .95), new Rect(5.5, 5.5, 89, H - 11), 2.5, 2.5);
         var mesh = Picture(tile =>
         {
-            tile.DrawGeometry(null, new Pen(Ink(0x82c4eeff), .62), Geometry.Parse("M0,0 L12,12 M0,12 L12,0"));
-            tile.DrawGeometry(pearl, null, Geometry.Parse("M6,4.2 L7.8,6 6,7.8 4.2,6Z"));
+            // Repeat four engraved acanthus leaves around a diamond.
+            var leaf = Geometry.Parse("M14,12 C8,9 6,5 9,3 Q11,2 12,5 Q11,4 10,5 Q10,7 13,8 L14,0 L15,8 Q18,7 18,5 Q17,4 16,5 Q17,2 19,3 C22,5 20,9 14,12Z");
+            var blue = Ink(0xb767caff);
+            for (int i = 0; i < 4; i++)
+            {
+                tile.PushTransform(new RotateTransform(i * 90, 14, 14));
+                tile.DrawGeometry(blue, null, leaf);
+                tile.DrawEllipse(blue, null, new Point(5, 5), 1.6, 1.6);
+                tile.Pop();
+            }
+            tile.DrawGeometry(pearl, null, Geometry.Parse("M14,12 L16,14 14,16 12,14Z"));
         });
         var pattern = new DrawingBrush(mesh)
         {
-            Viewport = new Rect(2, H / 2 - 48, 12, 12), ViewportUnits = BrushMappingMode.Absolute,
+            Viewport = new Rect(8, H / 2 - 14, 28, 28), ViewportUnits = BrushMappingMode.Absolute,
             TileMode = TileMode.Tile, Stretch = Stretch.Fill
         };
         dc.DrawRoundedRectangle(pattern, new Pen(pearl, .55), new Rect(8, 8, 84, H - 16), 1.8, 1.8);

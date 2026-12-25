@@ -17,6 +17,15 @@ public sealed class WordGames : IRound
     public IReadOnlyList<CrosswordClue> Clues { get; } = [];
     public int Goal => Mode == Crossword ? Clues.Count : Target;
     public int Completed => Mode == Crossword ? Clues.Count(Solved) : found.Count;
+    public int BonusLength { get; }
+    public int ShortGoal { get; }
+    public int ShortWords => found.Count(w => w.Length == BonusLength);
+    public int PointGoal { get; }
+    public int CornerGoal { get; }
+    public int CornerWords { get; private set; }
+    private readonly string[] bonusLine = [];
+    public bool UseEdge { get; }
+    private bool BonusTile(int tile) => UseEdge ? tile is not (5 or 6 or 9 or 10) : tile is 0 or 3 or 12 or 15;
     public int Score => Mode == Crossword
         ? 10 * Enumerable.Range(0, entries.Length).Count(i => entries[i] != '#' && entries[i] == solution[i])
         : found.Sum(Points);
@@ -71,6 +80,18 @@ public sealed class WordGames : IRound
             if (paths.Count >= 12 || (attempt == 32 && paths.Count >= Target)) break;
             if (attempt == 32) throw new InvalidOperationException("Insufficient words for this board.");
         }
+        if (Mode != Grid) return;
+        // Derive all three targets from a single eight-word solution. Never reroll a saved board.
+        var best = paths.Keys.OrderByDescending(Points).ToArray();
+        BonusLength = best.Min(w => w.Length);
+        var shortList = best.Where(w => w.Length == BonusLength).Take(3).ToArray();
+        UseEdge = !best.Any(w => paths[w].Any(BonusTile));
+        var corners = best.Where(w => paths[w].Any(BonusTile)).Take(3).ToArray();
+        ShortGoal = shortList.Length;
+        CornerGoal = corners.Length;
+        bonusLine = shortList.Concat(corners).Concat(best).Distinct().Take(Target).ToArray();
+        // Aim for 80% of that line's score, rounded down to five points.
+        PointGoal = bonusLine.Sum(Points) * 4 / 25 * 5;
     }
 
     public static string Fold(string text) => new(text.Normalize().ToUpperInvariant()
@@ -86,6 +107,17 @@ public sealed class WordGames : IRound
 
     public bool CanAppend(IReadOnlyList<int> path, int tile) => (uint)tile < Letters.Length &&
         path.Count < 8 && !path.Contains(tile) && (path.Count == 0 || Touches(path[^1], tile));
+
+    // Mouse events can skip tiles on a fast straight swipe. Only interpolate
+    // unambiguous rows, columns and diagonals, in display order after rotation.
+    public static IEnumerable<int> Swipe(int from, int to)
+    {
+        if ((uint)from >= 16 || (uint)to >= 16 || from == to) yield break;
+        int dx = to % 4 - from % 4, dy = to / 4 - from / 4;
+        if (dx != 0 && dy != 0 && Math.Abs(dx) != Math.Abs(dy)) yield break;
+        int step = Math.Sign(dx) + 4 * Math.Sign(dy);
+        for (int i = from; i != to; i += step) yield return i + step;
+    }
 
     // Search again from the first letter as a player types. A repeated letter may
     // need a different route through the grid when the next character is added.
@@ -150,6 +182,7 @@ public sealed class WordGames : IRound
             var path = Path(action);
             if (Spell(path) != action) return false;
             found.Add(Read(path));
+            if (Mode == Grid && path.Any(BonusTile)) CornerWords++;
             return true;
         }
         var (cell, value, index) = action;
@@ -165,6 +198,7 @@ public sealed class WordGames : IRound
     public Play? Hint()
     {
         if (IsWon) return null;
+        if (Mode == Grid) return Spell(paths[bonusLine.First(word => !found.Contains(word))]);
         if (Mode != Crossword)
         {
             int length = 3 + found.Count % 4;

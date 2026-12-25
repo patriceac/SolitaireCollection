@@ -147,7 +147,8 @@ internal sealed class JigsawBoard : Board
         int active = Group(held >= 0 ? held : selected);
         if (active < 0) active = hinted;
         var visible = EdgeGroups();
-        var delta = drag is Play move
+        var snap = drag is Play drop ? game.SnapTarget(drop) : null;
+        var delta = (snap ?? drag) is Play move
             ? new Vector((move.To - game.Pieces[held].X) * sx, (move.Index - game.Pieces[held].Y) * sy)
             : default;
         foreach (var piece in game.Pieces)
@@ -172,7 +173,8 @@ internal sealed class JigsawBoard : Board
             dc.PushTransform(new TranslateTransform(pos.X, pos.Y));
             if (shadow)
             {
-                dc.PushTransform(new TranslateTransform(lifted ? 5 : 2, lifted ? 9 : 5));
+                bool raised = lifted && snap == null;
+                dc.PushTransform(new TranslateTransform(raised ? 5 : 2, raised ? 9 : 5));
                 dc.DrawGeometry(Shadow, null, cuts[id]);
                 dc.Pop();
                 dc.PushTransform(new TranslateTransform(0, 2.6));
@@ -185,7 +187,7 @@ internal sealed class JigsawBoard : Board
                 if (piece.Group == hinted || lifted)
                 {
                     dc.DrawGeometry(null, Glow, cuts[id]);
-                    dc.DrawGeometry(null, Accent, cuts[id]);
+                    dc.DrawGeometry(null, lifted && snap.HasValue ? new Pen(Brushes.White, 2) : Accent, cuts[id]);
                 }
                 else if (piece.Group == Group(hover)) dc.DrawGeometry(null, Accent, cuts[id]);
             }
@@ -267,6 +269,7 @@ internal sealed class JigsawBoard : Board
 
     public override bool KeyDown(Key key)
     {
+        if (key == Key.Escape && (held >= 0 || selected >= 0)) { Cancel(); Animate(); return true; }
         if (key != Key.Space) return false;
         TogglePreview();
         return true;

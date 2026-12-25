@@ -119,32 +119,37 @@ public sealed class Jigsaw : IRound
         }
     }
 
-    public bool TryPlay(Play action)
+    public Play? SnapTarget(Play action)
     {
-        if (!CanPlay(action)) return false;
+        if (!CanPlay(action)) return null;
         var (id, x, y) = action;
         int group = pieces[id].Group;
         int dx = x - SolvedX(id), dy = y - SolvedY(id);
-        var target = (X: dx, Y: dy);
-        var neighbors = Neighbors(group).Where(p => p.Group != group).ToArray();
-        if (dx * dx + dy * dy <= Snap * Snap) target = (0, 0);
-        else
+        if (dx * dx + dy * dy <= Snap * Snap) return new(id, SolvedX(id), SolvedY(id));
+        Play? snap = null;
+        int best = Snap * Snap + 1;
+        var bounds = Bounds(id);
+        foreach (var other in Neighbors(group))
         {
-            int best = Snap * Snap + 1;
-            var bounds = Bounds(id);
-            foreach (var other in neighbors)
-            {
-                var (ox, oy) = Offset(other);
-                int distance = (dx - ox) * (dx - ox) + (dy - oy) * (dy - oy);
-                int ax = SolvedX(id) + ox, ay = SolvedY(id) + oy;
-                if (distance >= best || ax < bounds.MinX || ax > bounds.MaxX ||
-                    ay < bounds.MinY || ay > bounds.MaxY) continue;
-                best = distance;
-                target = (ox, oy);
-            }
+            if (other.Group == group) continue;
+            var (ox, oy) = Offset(other);
+            int distance = (dx - ox) * (dx - ox) + (dy - oy) * (dy - oy);
+            int ax = SolvedX(id) + ox, ay = SolvedY(id) + oy;
+            if (distance >= best || ax < bounds.MinX || ax > bounds.MaxX ||
+                ay < bounds.MinY || ay > bounds.MaxY) continue;
+            best = distance;
+            snap = new(id, ax, ay);
         }
+        return snap;
+    }
 
-        var joined = neighbors.Where(p => Offset(p) == target).Select(p => p.Group).ToHashSet();
+    public bool TryPlay(Play action)
+    {
+        if (!CanPlay(action)) return false;
+        var (id, x, y) = SnapTarget(action) ?? action;
+        int group = pieces[id].Group;
+        var target = (X: x - SolvedX(id), Y: y - SolvedY(id));
+        var joined = Neighbors(group).Where(p => Offset(p) == target).Select(p => p.Group).ToHashSet();
         joined.Add(group);
         foreach (var p in pieces)
             if (joined.Contains(p.Group))

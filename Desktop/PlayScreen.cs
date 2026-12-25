@@ -15,13 +15,15 @@ internal sealed partial class MainWindow
     private readonly List<Button> extras = [];
     private bool PlayingCards => game?.Kind <= GameKind.TriPeaks;
 
+    private Brush casualTint = Navy;
+    private Brush casualAccent = Mint;
+
     private void Enter(Session next)
     {
         Dismiss();
         board?.Cancel();
         if (game != next) game?.Pause();
         game = next;
-        ExtendBackground();
         finished = false;
         dirty = true;
         scene.Children.Clear();
@@ -56,6 +58,7 @@ internal sealed partial class MainWindow
         undoAllButton = redoButton = null;
         if (PlayingCards) AddCardBar();
         else AddCasualBar();
+        ExtendBackground();
         Touch();
         Changed(false);
         game.Resume();
@@ -65,9 +68,27 @@ internal sealed partial class MainWindow
     private void AddCasualHeader()
     {
         var game = this.game!;
-        scene.Put(Box(Navy, WidthUnits, 78), 0, 0);
+        var (shade, highlight) = game.Kind switch
+        {
+            GameKind.Mahjong => ("#032F29", "#75F4BF"),
+            GameKind.Mahjong3D => ("#23173F", "#E0BBFF"),
+            GameKind.Jewel => ("#170C51", "#E7BAFF"),
+            GameKind.Bubble => ("#240E43", "#74EDFF"),
+            GameKind.GravityBlocks => ("#142835", "#96E6FF"),
+            GameKind.GemDrop => ("#321047", "#FFC8F6"),
+            GameKind.WordGames => ("#550F20", "#FFDF8C"),
+            GameKind.Jigsaw => ("#143732", "#FFE69C"),
+            GameKind.Minesweeper => ("#444961", "#B6E9FF"),
+            _ => ("#233A58", "#C7E4FF")
+        };
+        casualTint = Ink(shade);
+        casualAccent = Ink(highlight);
+        scene.Put(Box(casualTint, WidthUnits, 78), 0, 0);
         scene.Put(Box(Line, WidthUnits, 1), 0, 78);
-        scene.Put(IconButton(words[Label.Home], "\uE80F", Home), 18, 10);
+        var home = ActionButton(words[Label.Home], Home, "\uE80F");
+        home.Background = Brushes.Transparent;
+        home.BorderBrush = Ink("#60FFFFFF");
+        scene.Put(Fit(home, 164, 64), 8, 7);
         var heading = Row(Text(words.Title(game.Kind), 33, bold: true));
         if (game.Daily.HasValue)
         {
@@ -75,13 +96,13 @@ internal sealed partial class MainWindow
             calendar.Margin = new Thickness(14, 0, 0, 0);
             heading.Children.Add(calendar);
         }
-        scene.Put(heading, 91, 15);
+        scene.Put(heading, 190, 15);
         heading.Measure(new Size(580, 76));
         var info = new StackPanel();
         if (Session.Options(game.Kind) > 1)
-            info.Children.Add(Text(words.Option(game.Kind, game.Option), 20, Mint));
+            info.Children.Add(Text(words.Option(game.Kind, game.Option), 20, casualAccent));
         info.Children.Add(status = Text("", 21, Pale));
-        double left = heading.DesiredSize.Width + 129;
+        double left = heading.DesiredSize.Width + 220;
         var statusPanel = Fit(info, 810 - left, 69);
         statusPanel.HorizontalAlignment = HorizontalAlignment.Left;
         statusPanel.MaxWidth = 810 - left;
@@ -110,9 +131,9 @@ internal sealed partial class MainWindow
 
     private void AddCasualBar()
     {
-        scene.Put(Box(Navy, WidthUnits, 90), 0, 851);
-        scene.Put(Box(Line, WidthUnits, 1), 0, 850);
-        var tools = Row();
+        var left = Row();
+        var right = Row();
+        var tools = left;
         Button Add(Label label, string icon, Action click, bool primary = false)
         {
             void Run()
@@ -121,12 +142,16 @@ internal sealed partial class MainWindow
                 if (overlay == null) surface?.Focus();
             }
             var b = ActionButton(words[label], Run, icon, primary);
-            b.Margin = new Thickness(7, 0, 7, 0);
+            b.Background = primary ? casualAccent : casualTint;
+            b.BorderBrush = primary ? casualAccent : Ink("#88FFFFFF");
+            b.Height = 64;
+            b.Margin = new Thickness(6, 0, 6, 0);
             tools.Children.Add(b);
             return b;
         }
         Add(Label.NewGame, "\uE710", () => Choose(game!.Kind, true), true).ToolTip = "F2";
         Add(Label.Restart, "\uE72C", Restart);
+        tools = right;
         hintButton = Add(Label.Hint, "\uEA80", ShowHint);
         hintButton.ToolTip = game!.Kind == GameKind.WordGames ? "Ctrl+H" : "H";
         undoButton = Add(Label.Undo, "\uE7A7", () => Undo(false));
@@ -147,9 +172,12 @@ internal sealed partial class MainWindow
                 Changed(false);
             }));
         }
-        var footer = new Grid { Width = 1612, Height = 88 };
-        footer.Children.Add(new Viewbox { Child = tools, StretchDirection = StretchDirection.DownOnly });
-        scene.Put(footer, 30, 852);
+        // Keep the main actions near the corners and leave the scenery visible.
+        left.Measure(new Size(double.PositiveInfinity, 84));
+        right.Measure(new Size(double.PositiveInfinity, 84));
+        double w = Math.Min(1030, right.DesiredSize.Width);
+        scene.Put(Fit(left, Math.Min(575, left.DesiredSize.Width), 84), 22, 849);
+        scene.Put(Fit(right, w, 84), WidthUnits - 22 - w, 849);
     }
 
     private void Changed(bool played)
@@ -176,8 +204,8 @@ internal sealed partial class MainWindow
             foreach (var item in board.Tools)
             {
                 extras[i].IsEnabled = item.Enabled;
-                extras[i].Background = item.Active ? Tint : Field;
-                extras[i++].BorderBrush = item.Active ? Mint : Line;
+                extras[i].Background = item.Active ? Tint : casualTint;
+                extras[i++].BorderBrush = item.Active ? casualAccent : Ink("#88FFFFFF");
             }
         }
         surface.InvalidateVisual();

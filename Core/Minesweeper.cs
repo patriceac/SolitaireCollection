@@ -35,6 +35,14 @@ public sealed class Minesweeper : IRound
     public bool IsMine(int cell) => mines[cell];
     public int Adjacent(int cell) => counts[cell];
 
+    // The preview and the click must agree, even if a flag is on the wrong square.
+    public int[] ChordTargets(int cell)
+    {
+        if ((uint)cell >= open.Length || !open[cell] || IsLost || IsWon ||
+            Around(cell).Count(i => flags[i]) != counts[cell]) return [];
+        return Around(cell).Where(i => !open[i] && !flags[i]).ToArray();
+    }
+
     private IEnumerable<int> Around(int cell)
     {
         int x = cell % Width, y = cell / Width;
@@ -70,9 +78,8 @@ public sealed class Minesweeper : IRound
         if (Opened == 0) Plant(cell);
         if (!open[cell]) return Reveal(cell);
         // Opening a numbered square again clears its neighbors if the flag count agrees.
-        if (Around(cell).Count(i => flags[i]) != counts[cell]) return false;
         bool changed = false;
-        foreach (int other in Around(cell))
+        foreach (int other in ChordTargets(cell))
         {
             changed |= Reveal(other);
             if (IsLost) break;

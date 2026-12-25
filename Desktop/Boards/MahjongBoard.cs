@@ -35,7 +35,7 @@ internal sealed class MahjongBoard : Board
         };
     }
 
-    public override string Status => Hint == Mahjong.Shuffle ? Words[Label.ShuffleHint] :
+    public override string Status => !Game.IsWon && Game.Matches == 0 ? Words[Label.ShuffleHint] :
         $"{Words[Label.Remaining]}  {Game.Remaining}   ·   {Words[Label.Matches]}  {Game.Matches}";
     public override IEnumerable<BoardTool> Tools =>
         [new BoardTool(Label.Shuffle, Shuffle, !Game.IsWon && Game.Matches == 0, !Game.IsWon)];
@@ -58,11 +58,11 @@ internal sealed class MahjongBoard : Board
             dc.DrawDrawing(Base);
             dc.DrawDrawing(tile.Face == 2 && Words.Active != Language.English ? West : Faces[tile.Face]);
             if (removed) dc.Pop();
-            else if (!Game.IsFree(id)) dc.DrawDrawing(pressed == id ? Blocked : Shade);
+            else if (!Game.IsFree(id)) dc.DrawDrawing(pressed == id || hover == id ? Blocked : Shade);
             else if (id == selected || id == pressed ||
                 id == hover && Game.CanPair(pressed >= 0 ? pressed : selected, id)) dc.DrawDrawing(Selected);
             else if (Hint is Play hint && (hint.From == id || hint.To == id)) dc.DrawDrawing(Suggested);
-            else if (id == hover) dc.DrawDrawing(Over);
+            else if (id == hover || Game.CanPair(selected, id)) dc.DrawDrawing(Over);
             dc.Pop();
         }
     }
@@ -126,6 +126,12 @@ internal sealed class MahjongBoard : Board
     public override bool KeyDown(Key key)
     {
         if (key == Key.Escape && selected >= 0) { Cancel(); Animate(); return true; }
+        if (key == Key.Enter && Hint is Play pair)
+        {
+            if (pair == Mahjong.Shuffle) Shuffle();
+            else { selected = pair.From; Pick(pair.To); }
+            return true;
+        }
         if (key is Key.Space or Key.Enter && Game.IsFree(hover)) { Pick(hover); return true; }
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right)) return false;
         var free = Game.Tiles.Select(t => t.Id).Where(Game.IsFree);

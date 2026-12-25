@@ -111,8 +111,7 @@ internal sealed partial class MainWindow : Window
             }
             else if (!PlayingCards)
             {
-                Band(Navy, 0, 78);
-                Band(Navy, 851, 90);
+                Band(casualTint, 0, 78);
             }
         }
         if (overlay != null) backdrop.Put(Box(Ink("#AF010D23"), width, height), 0, 0);
@@ -170,7 +169,9 @@ internal sealed partial class MainWindow : Window
             GameOver();
             return;
         }
-        timeText.Text = FormatTime(game.DisplaySeconds);
+        var clock = FormatTime(game.DisplaySeconds);
+        if (game.Kind == GameKind.Minesweeper && timeText.Text != clock) surface?.InvalidateVisual();
+        timeText.Text = clock;
         if (game.Round is Mahjong3D) status.Text = board.Status;
         if (hintAt != 0 && now - hintAt > 6500) Touch();
         if (Settings.AutomaticHints && board.Hint == null && !board.Busy && !surface!.IsMouseCaptured &&
@@ -209,7 +210,7 @@ internal sealed partial class MainWindow : Window
             if (e.Key == Key.Escape && WindowStyle == WindowStyle.None) Fullscreen();
             return;
         }
-        if (e.Key == Key.Space && Keyboard.FocusedElement is Button) return;
+        if (e.Key is Key.Space or Key.Enter && Keyboard.FocusedElement is Button) return;
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         if (ctrl && e.Key == Key.Z) Undo(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
         else if (ctrl && e.Key == Key.Y) Undo(true);

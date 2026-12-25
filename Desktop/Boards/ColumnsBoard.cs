@@ -32,7 +32,7 @@ internal sealed class ColumnsBoard : Board
         (columns, stock, width, pitch) = Round switch
         {
             Klondike => (7, Klondike.Stock, 124d, 158d),
-            FreeCell => (8, -1, 131d, 181d),
+            FreeCell => (8, -1, 128d, 181d),
             _ => (10, Spider.Stock, 131d, 161d)
         };
         height = width / CardArt.Aspect;
@@ -47,7 +47,7 @@ internal sealed class ColumnsBoard : Board
         };
     }
 
-    public override bool Busy => finishing;
+    public override bool Busy => finishing || flights.Count > 0 && (Round.IsWon || Round.IsLost);
 
     public override string Status => Round switch
     {
@@ -100,7 +100,7 @@ internal sealed class ColumnsBoard : Board
     private Rect Row(int col, double y = 8, double shift = 0) =>
         new(800 + (col - (columns - 1) * .5) * pitch - width / 2 + shift, y, width, height);
 
-    private Rect StockBox => Round is Spider ? Row(9, 752 - height) : Row(0);
+    private Rect StockBox => Round is Spider ? Row(9, 752 - height, -121) : Row(0);
 
     private List<Tile> Layout(Tile? lift = null)
     {
@@ -122,7 +122,7 @@ internal sealed class ColumnsBoard : Board
         if (Round is Klondike k)
         {
             var waste = k.Pile(Klondike.Waste);
-            int n = Count(Klondike.Waste, waste.Count), first = Math.Max(0, n - k.DrawCount);
+            int n = Count(Klondike.Waste, waste.Count), first = Math.Max(0, Math.Min(n - 1, waste.Count - k.WasteSpread));
             for (int i = first; i < n; i++)
                 tiles.Add(new(Klondike.Waste, i, Rect.Offset(Row(1), (i - first) * width * .27, 0), waste[i]));
             for (int i = 0; i < 4; i++) Top(Klondike.Foundation + i, 3 + i);
@@ -148,14 +148,14 @@ internal sealed class ColumnsBoard : Board
         {
             var cards = Pile(id);
             int n = Count(id, cards.Count);
-            var box = Row(id, Round is Spider ? 8 : height + (Round is Klondike ? 58 : 41));
+            var box = Row(id, Round is Spider ? 7 : height + (Round is Klondike ? 58 : 44));
             if (n == 0) { tiles.Add(new(id, -1, box, Empty: Round is Klondike ? "K" : "")); continue; }
             int hidden = Round switch { Klondike g => g.Hidden(id), Spider s => s.Hidden(id), _ => 0 };
             double space = 752 - box.Bottom;
             if (Round is Spider web && (web.CompletedRuns > 0 && id < 3 || Pile(stock).Count > 0 && id >= 8))
                 space -= height + 16;
             int open = Math.Max(0, cards.Count - hidden - 1);
-            double step = Math.Min(width * .38, (space - hidden * width * .075) / Math.Max(1, open));
+            double step = Math.Min(Round is FreeCell ? 50 : width * .38, (space - hidden * width * .075) / Math.Max(1, open));
             double backStep = Math.Min(width * (Round is Spider ? .16 : .13), (space - step * open) / Math.Max(1, hidden));
             for (int i = 0; i < n; i++)
             {
@@ -167,7 +167,7 @@ internal sealed class ColumnsBoard : Board
         return tiles;
     }
 
-    private double Spread => Round is Spider ? Math.Max(0, Pile(stock).Count / 10 - 1) * width * .225 : 0;
+    private double Spread => Round is Spider ? Math.Max(0, Pile(stock).Count / 10 - 1) * 10 : 0;
 
     private Tile? Hit(Point point)
     {
@@ -234,7 +234,8 @@ internal sealed class ColumnsBoard : Board
         int? targetId = (dragging ? Drop(current) : Transfer(selected, hover))?.To;
         foreach (var tile in dragging ? Layout(pressed) : layout)
         {
-            bool lit = tile.Strip == 0 && tile.Id == targetId ||
+            bool lit = tile.Strip == 0 && (tile.Id == targetId ||
+                    targetId == null && active.HasValue && Transfer(active, tile).HasValue) ||
                 active is Tile a && tile.Id == a.Id && tile.Index >= a.Index ||
                 blockedDeal && tile.Id >= 0 && tile.Id < columns && tile.Empty != null ||
                 Hint is Play h && (tile.Id == h.From && tile.Index >= h.Index || tile.Id == h.To && tile.Strip == 0);
@@ -246,6 +247,9 @@ internal sealed class ColumnsBoard : Board
             foreach (var tile in layout)
                 if (tile.Id == source.Id && tile.Index >= source.Index)
                     Paint(dc, tile with { Box = Rect.Offset(tile.Box, current - down) }, true);
+        // Holding a buried FreeCell card brings it forward until the pointer is released.
+        if (!dragging && Round is FreeCell && pressed is Tile { Strip: > 0 } peek)
+            Paint(dc, peek with { Strip = 0 }, true);
     }
 
     private void Paint(DrawingContext dc, Tile tile, bool lit)
@@ -257,7 +261,7 @@ internal sealed class ColumnsBoard : Board
             int count = spider ? (tile.Index + 1) / 10 : tile.Index + 1;
             int layers = spider ? count - 1 : Math.Min(3, (count - 1) / 5);
             for (int i = layers; i > 0; i--)
-                CardArt.Draw(dc, Rect.Offset(tile.Box, spider ? -i * width * .225 : -i * 2, spider ? 0 : i * 1.2), null);
+                CardArt.Draw(dc, Rect.Offset(tile.Box, spider ? -i * 10 : -i * 2, spider ? 0 : i * 1.2), null);
             CardArt.Draw(dc, tile.Box, null, lit);
         }
         else if (tile.Strip > 0 && tile.Face is Card card) CardArt.Stack(dc, tile.Box, card, tile.Strip, lit);
@@ -267,6 +271,7 @@ internal sealed class ColumnsBoard : Board
     private void MakeMove(Play move, Vector offset = default)
     {
         var before = Layout();
+        int completed = Round is Spider web ? web.CompletedRuns : 0;
         int start = move.To >= 0 ? Pile(move.To).Count : 0;
         pressed = selected = hover = null;
         dragging = blockedDeal = false;
@@ -294,8 +299,20 @@ internal sealed class ColumnsBoard : Board
             destinations.Add(tile.Id);
             flights.Add(new(tile, origin, move.From == stock ? flights.Count * 17 : 0, move.From == stock));
         }
+        // A completed Spider run is already removed by the engine. Fly its king from
+        // the cleared column to the matching stack, including simultaneous deal clears.
+        if (Round is Spider spider && spider.CompletedRuns > completed)
+        {
+            var clearedColumns = before.Where(t => t.Id >= 0 && t.Id < columns && t.Face is { Rank: 13 } &&
+                t.Index == Pile(t.Id).Count);
+            foreach (var (cleared, king) in clearedColumns.Zip(layout.Where(t => t.Id == -2 && t.Index >= completed)))
+                flights.Add(new(king, cleared.Box, 65 + 40 * (king.Index - completed), false));
+        }
         if (flights.Count == 0) { finishing = false; return; }
-        backdrop = layout.Where(t => !destinations.Contains(t.Id)).Concat(before.Where(t => destinations.Contains(t.Id))).ToList();
+        backdrop = layout.Where(t => !destinations.Contains(t.Id) && (t.Id != -2 || t.Index < completed))
+            .Concat(before.Where(t => destinations.Contains(t.Id) && (Round is not Klondike || t.Id != Klondike.Waste))).ToList();
+        if (Round is Klondike && destinations.Contains(Klondike.Waste) && before.LastOrDefault(t => t.Id == Klondike.Waste) is { Face: not null } waste)
+            backdrop.Add(waste with { Box = Row(1) });
         // Turn over the card under the departing stack while the stack is in flight.
         int reveal = backdrop.FindIndex(t => t.Id == move.From && t.Face != null && t.Strip == 0 &&
             before.Any(old => old.Id == t.Id && old.Index == t.Index && old.Face == null));
@@ -305,10 +322,25 @@ internal sealed class ColumnsBoard : Board
             backdrop.RemoveAt(reveal);
             flights.Insert(0, new(card, card.Box, 0, true));
         }
-        duration = (finishing ? 92 : 165) + flights[^1].Delay;
+        duration = (finishing ? 92 : 165) + flights.Max(f => f.Delay);
         watch.Restart();
         timer.Start();
         Animate();
+    }
+
+    public override void RightClick(Point p)
+    {
+        EndFlight();
+        layout = Layout();
+        if (Hit(p) is not Tile { Face: Card card, Strip: 0 } tile) { Refresh(); return; }
+        Play? up = Round switch
+        {
+            Klondike k => k.ToFoundation(tile.Id),
+            FreeCell => new Play(tile.Id, FreeCell.Foundation + (int)card.Suit, tile.Index),
+            _ => null
+        };
+        if (up is Play move && move.Index == tile.Index && Legal(move)) MakeMove(move);
+        else Refresh();
     }
 
     public override void Down(Point p)
@@ -325,7 +357,8 @@ internal sealed class ColumnsBoard : Board
     public override void Move(Point p)
     {
         current = p;
-        if (!dragging && pressed is Tile { Face: not null } t && (p - down).LengthSquared > 25 && Tap(t).HasValue)
+        if (!dragging && pressed is Tile { Face: not null } t && (p - down).LengthSquared > 25 &&
+            (Round is FreeCell ? layout.Any(dest => Transfer(t, dest).HasValue) : Tap(t).HasValue))
             dragging = true;
         var next = Hit(p);
         if (!dragging && next == hover) return;

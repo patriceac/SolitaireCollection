@@ -35,6 +35,9 @@ internal sealed class BlocksBoard : Board
         Block("#E2CCFF", "#B38AED", "#6F43A4", "M20,20 V45 H46 V32 H32 M60,56 V32 H52 M27,55 H50")
     ];
     private static readonly Drawing Jewel = Diamond();
+    private static readonly Drawing ClassicField = Picture(DrawClassicField);
+    private static readonly Brush ClassicTray = Fade("#23598D", "#0B1C41");
+    private static readonly Brush Halo = new RadialGradientBrush(UI.ColorOf("#EB4BCBFF"), UI.ColorOf("#000A6EFF"));
     private Blocks Game => (Blocks)Round;
     private int selected = -1, pressed = -1, pressedCell = -1;
     private bool dragging, gravityDown;
@@ -166,16 +169,63 @@ internal sealed class BlocksBoard : Board
         }
     }
 
+    private void HighlightLines(DrawingContext dc, Play action)
+    {
+        var (rows, columns) = Game.PreviewLines(action);
+        if ((rows | columns) == 0) return;
+        var light = UI.Ink("#4DFFE66D");
+        var edge = new Pen(Gold, 3);
+        for (int i = 0; i < N; i++)
+        {
+            if ((rows & (1 << i)) != 0)
+                dc.DrawRoundedRectangle(light, edge, new Rect(Left, Top + i * Cell, Field.Width, Cell), 7, 7);
+            if ((columns & (1 << i)) != 0)
+                dc.DrawRoundedRectangle(light, edge, new Rect(Left + i * Cell, Top, Cell, Field.Height), 7, 7);
+        }
+    }
+
+    private static void DrawClassicField(DrawingContext dc)
+    {
+        var frame = Rect.Inflate(Field, 18, 18);
+        dc.DrawRoundedRectangle(Shadow, null, Rect.Offset(frame, 0, 7), 24, 24);
+        dc.DrawRoundedRectangle(Fade("#D9E5E8", "#516D81"), new Pen(UI.Ink("#304C69"), 3), frame, 24, 24);
+        dc.DrawRoundedRectangle(Fade("#48667B", "#C2DADC"), new Pen(Gleam, 2), Rect.Inflate(Field, 9, 9), 12, 12);
+        for (int i = 1; i < 10; i++)
+        {
+            double offset = Field.Width * i / 10;
+            foreach (int side in new[] { -1, 1 })
+            {
+                var cut = new Pen(Shadow, 2.5);
+                var x = side < 0 ? Field.Left : Field.Right;
+                var y = side < 0 ? Field.Top : Field.Bottom;
+                dc.DrawLine(cut, new Point(x + 18 * side, Top + offset), new Point(x + 8 * side, Top + offset + 2));
+                dc.DrawLine(cut, new Point(Left + offset, y + 18 * side), new Point(Left + offset - 2, y + 8 * side));
+            }
+        }
+        dc.DrawRoundedRectangle(UI.Ink("#061127"), new Pen(Shadow, 4), Rect.Inflate(Field, 3, 3), 9, 9);
+        var well = Fade("#0B203E", "#1D4169");
+        var bevel = new Pen(Fade("#03152C", "#417299"), 1.7);
+        double step = Field.Width / 10;
+        for (int i = 0; i < 100; i++)
+            dc.DrawRoundedRectangle(well, bevel, new Rect(Left + i % 10 * step + 2,
+                Top + i / 10 * step + 2, step - 4, step - 4), 7, 7);
+    }
+
     public override void Draw(DrawingContext dc)
     {
-        var frame = Rect.Inflate(Field, 12, 12);
-        dc.DrawRoundedRectangle(Shadow, null, Rect.Offset(frame, 0, 7), 20, 20);
-        dc.DrawRoundedRectangle(Frame, new Pen(Rim, 2), frame, 20, 20);
-        dc.DrawRoundedRectangle(Recess, new Pen(Shadow, 3), Rect.Inflate(Field, 3, 3), 9, 9);
+        if (Game.Next != null) dc.DrawDrawing(ClassicField);
+        else
+        {
+            var frame = Rect.Inflate(Field, 12, 12);
+            dc.DrawRoundedRectangle(Shadow, null, Rect.Offset(frame, 0, 7), 20, 20);
+            dc.DrawRoundedRectangle(Frame, new Pen(Rim, 2), frame, 20, 20);
+            dc.DrawRoundedRectangle(Recess, new Pen(Shadow, 3), Rect.Inflate(Field, 3, 3), 9, 9);
+        }
         for (int i = 0; i < N * N; i++)
         {
             var p = At(i);
-            dc.DrawRoundedRectangle(Well, new Pen(Edge, 1.4), new Rect(p.X + 2, p.Y + 2, Cell - 4, Cell - 4), 5, 5);
+            if (Game.Next == null)
+                dc.DrawRoundedRectangle(Well, new Pen(Edge, 1.4), new Rect(p.X + 2, p.Y + 2, Cell - 4, Cell - 4), 5, 5);
             if (Game.Grid[i] != 0 && (!Busy || watch.ElapsedMilliseconds >= fallTime))
                 Paint(dc, p, Cell, Game.Grid[i], Game.Gems[i]);
         }
@@ -187,6 +237,7 @@ internal sealed class BlocksBoard : Board
             dc.PushOpacity(.78);
             Shape(dc, suggestion, At(hint.To), Cell, Gold);
             dc.Pop();
+            HighlightLines(dc, hint);
         }
         if (!preview || Game.Slot(selected) is not Blocks.Piece piece) return;
         if (dragging && !Field.Contains(current))
@@ -202,6 +253,7 @@ internal sealed class BlocksBoard : Board
         dc.PushOpacity(valid ? .82 : .68);
         Shape(dc, piece, origin, Cell, valid ? Mint : Bad);
         dc.Pop();
+        if (valid) HighlightLines(dc, action);
         int cell = HitCell(current);
         if (!valid && cell >= 0)
         {
@@ -218,7 +270,10 @@ internal sealed class BlocksBoard : Board
     {
         if (Game.Next is Blocks.Piece next)
         {
-            dc.DrawRoundedRectangle(Dark, new Pen(Frame, 2), new Rect(988, 14, 414, 94), 17, 17);
+            dc.DrawRoundedRectangle(Shadow, null, new Rect(980, 10, 430, 743), 24, 24);
+            dc.DrawRoundedRectangle(Fade("#50799D", "#153050"), new Pen(Rim, 2), new Rect(980, 6, 430, 739), 24, 24);
+            dc.DrawRoundedRectangle(UI.Ink("#092348"), new Pen(UI.Ink("#64CBFF"), 3), new Rect(988, 14, 414, 94), 17, 17);
+            dc.DrawEllipse(Halo, null, new Point(1283, 61), 114, 47);
             Center(dc, Words[Label.Next], 1087, 61, 26, Slate);
             double step = Math.Min(38, 78d / next.Height);
             Shape(dc, next, new Point(1283 - next.Width * step / 2, 61 - next.Height * step / 2), step);
@@ -230,7 +285,7 @@ internal sealed class BlocksBoard : Board
             var piece = Game.Slot(i);
             var border = active ? Mint : Hint?.From == i ? Gold : piece == null ? Edge : Rim;
             dc.DrawRoundedRectangle(Shadow, null, Rect.Offset(rect, 0, 5), 17, 17);
-            dc.DrawRoundedRectangle(piece == null ? Recess : active || over ? Over : Tray,
+            dc.DrawRoundedRectangle(piece == null ? Recess : active || over ? Over : Game.Next != null ? ClassicTray : Tray,
                 new Pen(border, active || border == Gold ? 3.5 : 1.8), rect, 17, 17);
             Center(dc, (i + 1).ToString(), rect.X + 29, rect.Y + 28, 22, active ? Mint : Slate);
             if (piece == null) continue;
@@ -247,7 +302,12 @@ internal sealed class BlocksBoard : Board
             dc.DrawEllipse(Recess, new Pen(Rim, 1.6), p, 22, 22);
             if (i < Game.Power) Paint(dc, p - new Vector(38, 38), 76, 0, true);
         }
-        Center(dc, $"{Game.Power} / {Blocks.PowerCost}", 1350, 600, 27, Brushes.White);
+        if (Game.Next != null && Game.Streak > 0)
+        {
+            dc.DrawRoundedRectangle(Fade("#FFC344", "#FF8D23"), new Pen(Gold, 2), new Rect(1305, 579, 84, 46), 15, 15);
+            Center(dc, $"{Game.Multiplier}×", 1347, 601, 30, UI.Navy);
+        }
+        else Center(dc, $"{Game.Power} / {Blocks.PowerCost}", 1350, 600, 27, Brushes.White);
         bool ready = Game.CanGravity;
         var ink = ready ? UI.Navy : Slate;
         var stroke = Hint?.From == -1 ? Gold : ready && Gravity.Contains(current) ? Brushes.White : ready ? Mint : Edge;
@@ -298,6 +358,7 @@ internal sealed class BlocksBoard : Board
     public override void Up(Point p)
     {
         current = p;
+        if (pressed >= 0 && (p - start).LengthSquared > 25) { dragging = true; selected = pressed; }
         Play? action = null;
         if (dragging) action = Target(p).Action;
         else if (gravityDown && Gravity.Contains(p)) action = new Play(-1);

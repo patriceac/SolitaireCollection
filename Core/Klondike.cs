@@ -16,6 +16,8 @@ public sealed class Klondike : IRound
     public bool Vegas { get; }
     public int Score { get; private set; }
     public int Passes { get; private set; }
+    // Draw-three spreads only the current packet. Earlier packets stay squared underneath it.
+    public int WasteSpread { get; private set; }
     public bool IsWon => piles[7].Count + piles[8].Count + piles[9].Count + piles[10].Count == 52;
     public bool IsLost => !IsWon && !LegalMoves().Any(m => m.From != Stock &&
         (m.From >= Foundation || m.Index > 0 || m.To >= Foundation || piles[m.To].Count > 0)) &&
@@ -67,20 +69,25 @@ public sealed class Klondike : IRound
             {
                 piles[Waste].Reverse();
                 (piles[Stock], piles[Waste]) = (piles[Waste], piles[Stock]);
+                WasteSpread = 0;
                 Passes++;
                 if (!Vegas) Score = Math.Max(0, Score - (DrawCount == 1 ? 100 : Passes >= 3 ? 20 : 0));
             }
             else
-                for (int i = 0; i < DrawCount && piles[Stock].Count > 0; i++)
+            {
+                WasteSpread = Math.Min(DrawCount, piles[Stock].Count);
+                for (int i = 0; i < WasteSpread; i++)
                 {
                     piles[Waste].Add(piles[Stock][^1]);
                     piles[Stock].RemoveAt(piles[Stock].Count - 1);
                 }
+            }
             return true;
         }
         int count = piles[from].Count - index;
         piles[to].AddRange(piles[from].GetRange(index, count));
         piles[from].RemoveRange(index, count);
+        if (from == Waste) WasteSpread = Math.Max(Math.Min(1, piles[Waste].Count), WasteSpread - 1);
         bool revealed = from < Foundation && index > 0 && index == hidden[from];
         if (revealed) hidden[from]--;
         if (Vegas) Score += to >= Foundation ? 5 : from is >= Foundation and < Waste ? -5 : 0;

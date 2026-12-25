@@ -15,15 +15,16 @@ internal sealed class SudokuBoard : Board
     private const int Left = 200, Top = 20, Size = 80, Side = Size * 9;
     private static readonly Rect Grid = new(Left, Top, Side, Side);
     private static readonly Rect[] Keys = Enumerable.Range(0, 9)
-        .Select(i => new Rect(986 + i % 3 * 143, 234 + i / 3 * 136, 128, 121))
-        .Append(new Rect(986, 125, 200, 86)).Append(new Rect(1200, 125, 200, 86)).ToArray();
+        .Select(i => new Rect(986 + i % 3 * 143, 292 + i / 3 * 136, 128, 121))
+        .Append(new Rect(986, 185, 200, 86)).Append(new Rect(1200, 185, 200, 86)).ToArray();
     private static readonly Brush Ink = ColorBrush(0x172535), Blue = ColorBrush(0x004BB0),
         Error = ColorBrush(0xAD1436), Note = ColorBrush(0x374D68), Gold = ColorBrush(0xF5A800),
         Working = ColorBrush(0xDBEDFF), Region = ColorBrush(0xEEF5FD), Matching = ColorBrush(0xB6D9FF),
         Focus = ColorBrush(0x92C6FF), Hover = ColorBrush(0xCADFFF), Conflict = ColorBrush(0xFFE0E1),
-        Frame = ColorBrush(0x575F6C), Shadow = ColorBrush(0xABBBCA);
-    private static readonly Brush Button = Gradient(0xF0F6FC, 0xD6E4F1), Over = Gradient(0xD4EEFF, 0xB0D7FB),
+        Frame = ColorBrush(0x858C93), Shadow = ColorBrush(0xABBBCA);
+    private static readonly Brush Button = Gradient(0xE2F3FF, 0xB7DDF9), Over = Gradient(0xD4EEFF, 0xA7D3F9),
         Active = Gradient(0xB0D9FF, 0x84BEFA), Suggest = Gradient(0xFFF6C5, 0xFFD269);
+    private static readonly Typeface Digit = new("Segoe UI");
     private static readonly Typeface Typeface = new(new FontFamily("Segoe UI"), FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
     private readonly Dictionary<(string, double, Brush), FormattedText> glyphs = [];
@@ -43,11 +44,11 @@ internal sealed class SudokuBoard : Board
     private static LinearGradientBrush Gradient(uint a, uint b) =>
         new(ColorBrush(a).Color, ColorBrush(b).Color, 90);
 
-    private void Center(DrawingContext dc, string text, double x, double y, double size, Brush ink)
+    private void Center(DrawingContext dc, string text, double x, double y, double size, Brush ink, bool cell = false)
     {
         if (!glyphs.TryGetValue((text, size, ink), out var glyph))
             glyphs[(text, size, ink)] = glyph = new FormattedText(text, CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight, Typeface, size, ink, 1);
+                FlowDirection.LeftToRight, cell ? Digit : Typeface, size, ink, 1);
         dc.DrawText(glyph, new Point(x - glyph.Width / 2, y - glyph.Height / 2 - size * 0.045));
     }
 
@@ -58,7 +59,7 @@ internal sealed class SudokuBoard : Board
         shadow.Offset(0, 5);
         dc.DrawRectangle(Shadow, null, shadow);
         dc.DrawRectangle(Brushes.White, null, Grid);
-        int focus = puzzle.Entries[selected];
+        int focus = hover is >= 81 and <= 89 ? hover - 80 : puzzle.Entries[selected];
         for (int i = 0; i < 81; i++)
         {
             int row = i / 9, column = i % 9, digit = puzzle.Entries[i];
@@ -71,15 +72,23 @@ internal sealed class SudokuBoard : Board
             if (fill != null) dc.DrawRectangle(fill, null, new Rect(x, y, Size, Size));
             if (digit != 0)
                 Center(dc, digit.ToString(), x + Size / 2, y + Size / 2, 50,
-                    conflict ? Error : puzzle.Puzzle[i] == 0 ? Blue : Ink);
+                    conflict ? Error : puzzle.Puzzle[i] == 0 ? Blue : Ink, cell: true);
             else if (puzzle.Notes[i] != 0)
+            {
+                int legal = puzzle.Candidates(i);
                 for (int n = 0; n < 9; n++)
                     if ((puzzle.Notes[i] & (1 << n)) != 0)
-                        Center(dc, (n + 1).ToString(), x + 16 + n % 3 * 24, y + 16 + n / 3 * 24, 21, Note);
+                    {
+                        var center = new Point(x + 16 + n % 3 * 24, y + 16 + n / 3 * 24);
+                        bool valid = (legal & (1 << n)) != 0, matched = focus == n + 1;
+                        if (matched) dc.DrawEllipse(valid ? Blue : Error, null, center, 12, 12);
+                        Center(dc, (n + 1).ToString(), center.X, center.Y, 21, matched ? Brushes.White : valid ? Note : Error);
+                    }
+            }
         }
 
-        var thin = new Pen(ColorBrush(0xA8B0BA), 1.35);
-        var bold = new Pen(Frame, 4) { StartLineCap = PenLineCap.Square, EndLineCap = PenLineCap.Square };
+        var thin = new Pen(ColorBrush(0xBEC5CA), 1.2);
+        var bold = new Pen(Frame, 3.5) { StartLineCap = PenLineCap.Square, EndLineCap = PenLineCap.Square };
         for (int i = 1; i < 9; i++)
         {
             dc.DrawLine(thin, new(Left + Size * i, Top), new(Left + Size * i, Top + Side));
@@ -103,6 +112,12 @@ internal sealed class SudokuBoard : Board
 
     private void DrawKeys(DrawingContext dc, int focus)
     {
+        bool irregular = Session.Option == Sudoku.Irregular;
+        var mode = irregular ? Words.Option(GameKind.Sudoku, Sudoku.Irregular) :
+            new Translation("Classic", "Classique", "Clásico").In(Words.Active);
+        dc.DrawRoundedRectangle(Brushes.White, new Pen(Shadow, 2), new Rect(986, 65, 414, 100), 9, 9);
+        Center(dc, mode, 1193, 92, 24, Note);
+        Center(dc, Words.Option(GameKind.Sudoku, irregular ? 1 : Session.Option), 1193, 133, 34, Blue);
         for (int i = 0; i < Keys.Length; i++)
         {
             var rect = Keys[i];
@@ -117,8 +132,10 @@ internal sealed class SudokuBoard : Board
             double x = rect.X + rect.Width / 2, y = rect.Y + rect.Height / 2;
             if (i < 9)
             {
-                Center(dc, (i + 1).ToString(), x, y, 58, Ink);
+                bool marked = notes && (Puzzle.Notes[selected] & 1 << i) != 0;
                 int left = Math.Max(0, 9 - Puzzle.Entries.Count(d => d == i + 1));
+                Center(dc, (i + 1).ToString(), x, y, 58, marked ? Blue : left == 0 ? Shadow : Ink);
+                if (marked) dc.DrawEllipse(Blue, null, new Point(rect.Left + 17, rect.Top + 17), 6, 6);
                 Center(dc, left.ToString(), rect.Right - 18, rect.Top + 18, 21, Note);
                 continue;
             }
@@ -159,7 +176,14 @@ internal sealed class SudokuBoard : Board
         Refresh();
     }
 
-    private void Enter(int digit) => Commit(new Play(selected, digit, notes && digit != 0 ? 1 : -1));
+    public override void RightClick(Point p)
+    {
+        int key = Hit(p);
+        if (key is >= 81 and <= 89) Enter(key - 80, true);
+    }
+
+    private void Enter(int digit, bool temporaryNote = false) =>
+        Commit(new Play(selected, digit, (notes || temporaryNote) && digit != 0 ? 1 : -1));
 
     public override bool KeyDown(Key key)
     {

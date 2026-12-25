@@ -25,19 +25,16 @@ public sealed class TriPeaks : IRound
         waste = stock.Pop();
     }
 
-    public bool IsExposed(int id)
+    // Three peaks of 1, 2 and 3 cards share a continuous bottom row of ten.
+    private static int Left(int id) => id switch
     {
-        if (id is < 0 or >= Stock || !cards[id].HasValue) return false;
-        if (id >= 18) return true;
-        // Three peaks of 1, 2 and 3 cards share a continuous bottom row of ten.
-        int left = id switch
-        {
-            < 3 => 3 + 2 * id,
-            < 9 => 9 + (id - 3) + (id - 3) / 2,
-            _ => id + 9
-        };
-        return cards[left] is null && cards[left + 1] is null;
-    }
+        < 3 => 3 + 2 * id,
+        < 9 => 9 + (id - 3) + (id - 3) / 2,
+        _ => id + 9
+    };
+
+    public bool IsExposed(int id) => id is >= 0 and < Stock && cards[id].HasValue &&
+        (id >= 18 || cards[Left(id)] is null && cards[Left(id) + 1] is null);
 
     public bool CanPlay(Play action)
     {
@@ -54,7 +51,34 @@ public sealed class TriPeaks : IRound
             if (CanPlay(new(id))) yield return new Play(id);
     }
 
-    public Play? Hint() => LegalMoves().Select(m => (Play?)m).FirstOrDefault();
+    public Play? Hint()
+    {
+        // Different choices of the same rank often open different peaks. Search on
+        // a bit mask so a hint can find a winning continuation without altering the deal.
+        var choices = LegalMoves().ToArray();
+        if (choices.Length < 2) return choices.Length == 0 ? null : choices[0];
+        int remaining = 0;
+        for (int i = 0; i < Stock; i++) if (cards[i].HasValue) remaining |= 1 << i;
+        var deck = stock.ToArray();
+        var seen = new HashSet<(int, int, int)>();
+        bool Wins(int mask, int rank, int drawn)
+        {
+            if (mask == 0) return true;
+            if (seen.Count >= 3000 || !seen.Add((mask, rank, drawn))) return false;
+            for (int bits = mask; bits != 0; bits &= bits - 1)
+            {
+                int id = System.Numerics.BitOperations.TrailingZeroCount(bits);
+                if (id < 18 && (mask & (3 << Left(id))) != 0) continue;
+                int next = cards[id]!.Value.Rank;
+                if (Math.Abs(next - rank) is 1 or 12 && Wins(mask ^ (1 << id), next, drawn)) return true;
+            }
+            return drawn < deck.Length && Wins(mask, deck[drawn].Rank, drawn + 1);
+        }
+        foreach (var choice in choices)
+            if (choice.From == Stock ? Wins(remaining, deck[0].Rank, 1) :
+                Wins(remaining ^ (1 << choice.From), cards[choice.From]!.Value.Rank, 0)) return choice;
+        return choices[0];
+    }
 
     public bool TryPlay(Play action)
     {

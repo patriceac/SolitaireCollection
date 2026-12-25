@@ -110,6 +110,7 @@ internal sealed class WordGamesBoard : Board
         {
             var line = new Pen(Hint == null ? Cyan : Gold, 13)
                 { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            var arrow = new Pen(line.Brush, 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
             for (int i = 1; i < trail.Count; i++)
             {
                 var from = Center(trail[i - 1]);
@@ -117,6 +118,10 @@ internal sealed class WordGamesBoard : Board
                 var direction = to - from;
                 direction.Normalize();
                 dc.DrawLine(line, from + direction * 49, to - direction * 49);
+                var tip = to - direction * 41;
+                var wing = new Vector(-direction.Y, direction.X) * 10;
+                dc.DrawLine(arrow, tip, tip - direction * 13 + wing);
+                dc.DrawLine(arrow, tip, tip - direction * 13 - wing);
             }
         }
         foreach (int tile in order)
@@ -127,7 +132,19 @@ internal sealed class WordGamesBoard : Board
             int rank = trail.IndexOf(tile);
             if (IsRack && rank < 0) continue;
             var corner = center - new Vector(59, 58);
-            if (!IsRack && rank >= 0) dc.DrawEllipse(Aqua, null, corner, 18, 18);
+            if (!IsRack && rank >= 0)
+            {
+                // Keep point values clear of both incoming and outgoing diagonals.
+                bool Crossed(int i)
+                {
+                    if ((uint)i >= trail.Count) return false;
+                    var delta = Center(trail[i]) - center;
+                    return delta.X * (corner.X - center.X) > 0 && delta.Y * (corner.Y - center.Y) > 0;
+                }
+                if (Crossed(rank - 1) || Crossed(rank + 1)) corner.X += 118;
+                if (Crossed(rank - 1) || Crossed(rank + 1)) corner.Y += 116;
+                dc.DrawEllipse(Aqua, null, corner, 18, 18);
+            }
             Text(dc, (IsRack ? rank + 1 : WordGames.LetterValue(letter)).ToString(), corner.X, corner.Y, 25, Ink);
         }
 
@@ -137,28 +154,49 @@ internal sealed class WordGamesBoard : Board
         Text(dc, $"{Game.Completed} / {Game.Goal}", 409, 85, 30, Aqua, 72, TextAlignment.Right);
         Text(dc, Local("Points", "Points", "Puntos"), 458, 85, 29, Brushes.White, 99, TextAlignment.Left);
         Text(dc, Game.Score.ToString(), 648, 85, 30, Aqua, 82, TextAlignment.Right);
-        Box(dc, new Rect(206, 128, 446, 314), Well, null, 8);
+        if (!IsRack)
+        {
+            void Bonus(int y, string title, int progress, int target)
+            {
+                bool won = progress >= target;
+                Text(dc, won ? "★" : "☆", 227, y, 29, won ? Gold : Edge);
+                Text(dc, title, 255, y, 23, Brushes.White, 274, TextAlignment.Left);
+                Text(dc, $"{Math.Min(progress, target)} / {target}", 640, y, 23, won ? Gold : Aqua, 98, TextAlignment.Right);
+            }
+            int n = Game.BonusLength;
+            Bonus(140, Local($"{n}-letter words", $"Mots de {n} lettres", $"Palabras de {n} letras"), Game.ShortWords, Game.ShortGoal);
+            Bonus(180, Local("Points", "Points", "Puntos"), Game.Score, Game.PointGoal);
+            Bonus(220, Game.UseEdge ? Local("Words on an edge", "Mots sur un bord", "Palabras en un borde") :
+                Local("Words using a corner", "Mots passant par un coin", "Palabras con una esquina"),
+                Game.CornerWords, Game.CornerGoal);
+        }
+        Box(dc, IsRack ? new Rect(206, 128, 446, 314) : new Rect(206, 253, 446, 189), Well, null, 8);
         var divider = new Pen(UI.Ink("#4B443C"), 1);
+        if (!IsRack) dc.DrawLine(divider, new Point(429, 263), new Point(429, 432));
         for (int i = 0; i < Game.Goal; i++)
         {
-            double y = 152 + i * 38;
-            if (i > 0) dc.DrawLine(divider, new Point(225, y - 19), new Point(631, y - 19));
+            double y = IsRack ? 152 + i * 38 : 281 + i % 4 * 44;
+            int x = IsRack ? 227 : 218 + i / 4 * 223;
+            if (IsRack && i > 0) dc.DrawLine(divider, new Point(225, y - 19), new Point(631, y - 19));
             if (i >= Game.Completed) continue;
             string word = Game.Found[i];
-            Text(dc, word, 227, y, 27, Brushes.White, 300, TextAlignment.Left);
-            Text(dc, Game.Points(word).ToString(), 630, y, 27, Aqua, 74, TextAlignment.Right);
+            Text(dc, word, x, y, IsRack ? 27 : 23, Brushes.White, IsRack ? 300 : 155, TextAlignment.Left);
+            Text(dc, Game.Points(word).ToString(), IsRack ? 630 : x + 199, y, IsRack ? 27 : 23, Aqua, 74, TextAlignment.Right);
         }
         Box(dc, new Rect(206, 456, 446, 78), Well, Hint != null ? Gold : message.Length > 0 ? Error : Border, 8);
         string input = Hint is Play hint ? Game.Read(WordGames.Path(hint)) : Game.Read(path);
-        if (input.Length == 0)
+        if (input.Length == 0 || message.Length > 0 && Hint == null)
         {
             string prompt = IsRack ? Local("Select or type letters", "Choisis ou saisis des lettres", "Elige o escribe letras") :
                 Local("Trace or type a word", "Trace ou saisis un mot", "Traza o escribe una palabra");
             Text(dc, message.Length > 0 ? message : prompt, 429, 495, 24, message.Length > 0 ? Error : Edge, 405);
         }
-        else Text(dc, input, 227, 495, 40, Hint == null ? Brushes.White : Gold, 308, TextAlignment.Left);
-        if (input.Length >= 3)
-            Text(dc, $"+{Game.Points(input)}", 630, 495, 30, Aqua, 83, TextAlignment.Right);
+        else
+        {
+            Text(dc, input, 227, 495, 40, Hint == null ? Brushes.White : Gold, 308, TextAlignment.Left);
+            if (input.Length >= 3)
+                Text(dc, $"+{Game.Points(input)}", 630, 495, 30, Aqua, 83, TextAlignment.Right);
+        }
         ActionButton(dc, Clear, Words[Label.Clear], false, "M1,20 L19,2 Q21,0 23,2 L32,11 14,29 10,29 Z M10,11 L21,22 M10,29 H33");
         ActionButton(dc, Submit, Local("Submit", "Valider", "Enviar"), true, "M2,16 L13,27 34,4");
         ActionButton(dc, Reorder, IsRack ? Words[Label.Shuffle] : Local("Rotate", "Tourner", "Girar") + "  ·  Ctrl+R", false,
@@ -322,15 +360,22 @@ internal sealed class WordGamesBoard : Board
         int slot = dragging ? Hit(p) : -1;
         if (slot >= 0 && slot != lastTile)
         {
-            swept = true;
-            lastTile = slot;
-            Extend(slot, false);
+            if (IsRack) Extend(slot, false);
+            else foreach (int next in WordGames.Swipe(lastTile, slot))
+            {
+                Extend(next, false);
+                if (path.Count == 0 || path[^1] != order[next]) break;
+                lastTile = next;
+                swept = true;
+            }
+            if (IsRack) lastTile = slot;
         }
         Animate();
     }
 
     public override void Up(Point p)
     {
+        if (dragging) Move(p);
         bool submit = dragging && swept && !IsRack;
         dragging = swept = false;
         if (!submit) return;

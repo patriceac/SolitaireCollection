@@ -80,7 +80,8 @@ public sealed class Jewel : IRound
         return Lines(to) | (bonus ? 0 : Lines(from));
     }
 
-    public bool CanPlay(Play action) => !IsWon && Match(action) != 0;
+    public ulong Preview(Play action) => IsWon ? 0 : Match(action);
+    public bool CanPlay(Play action) => Preview(action) != 0;
 
     private IEnumerable<(Play Action, int Priority)> Moves()
     {
@@ -95,12 +96,21 @@ public sealed class Jewel : IRound
                 var action = new Play(i, j);
                 ulong matched = Match(action);
                 if (matched == 0) continue;
-                // Prefer a swap that advances a remaining color goal.
-                bool Needed(int cell, int color) => (matched & (1UL << cell)) != 0 &&
-                    Targets.Contains(color) && collected[color] < PerColor;
+                // Value only the gems still needed, including both sides of a double match.
                 int priority = System.Numerics.BitOperations.PopCount(matched);
-                if (IsClassic && (Needed(j, i < Bank ? grid[i] : i - Bank + 1) || i < Bank && Needed(i, grid[j])))
-                    priority += Bank;
+                if (IsClassic)
+                {
+                    int source = i < Bank ? grid[i] : i - Bank + 1;
+                    int sourceCount = 0;
+                    for (ulong bits = matched; bits != 0; bits &= bits - 1)
+                    {
+                        int id = System.Numerics.BitOperations.TrailingZeroCount(bits);
+                        if (id == j || id != i && grid[id] == source) sourceCount++;
+                    }
+                    int Progress(int color, int count) => Targets.Contains(color)
+                        ? Math.Clamp(PerColor - collected[color], 0, count) : 0;
+                    priority += Bank * (Progress(source, sourceCount) + Progress(grid[j], priority - sourceCount));
+                }
                 yield return (action, priority);
             }
         }

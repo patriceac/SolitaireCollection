@@ -1,14 +1,15 @@
 namespace SolitaireCollection.Core;
 
 // Face is the offset within the Mahjong Tiles Unicode block starting at U+1F000.
-public readonly record struct MahjongTile(int Id, int X, int Y, int Z, int Face);
+public readonly record struct MahjongTile(int Id, double X, double Y, int Z, int Face);
 
 public sealed class Mahjong : IRound
 {
+    public const int Turtle = 3;
     public static readonly Play Shuffle = new(-1);
     private readonly Random random;
     private readonly MahjongTile[] tiles;
-    private readonly (int Above, int Left, int Right)[] neighbors;
+    private readonly (int[] Above, int[] Left, int[] Right)[] neighbors;
     private readonly bool[] removed = new bool[144];
     private readonly Play[] firstRoute;
     private Play[] route;
@@ -43,9 +44,10 @@ public sealed class Mahjong : IRound
             0 => [[8,12,14,14,14,14,12,8], [0,4,8,8,8,8,4,0], [0,0,0,4,4,0,0,0]],
             1 => [[8,10,12,14,14,12,10,8], [0,6,8,10,10,8,6,0], [0,0,0,4,4,0,0,0]],
             2 => [[4,8,12,16,16,16,12,8,4], [0,0,4,8,12,8,4,0,0], [0,0,0,2,6,2,0,0,0], [0,0,0,0,2,0,0,0,0]],
+            Turtle => [[12,8,10,12,12,10,8,12], [0,6,6,6,6,6,6,0], [0,0,4,4,4,4,0,0], [0,0,0,2,2,0,0,0]],
             _ => throw new ArgumentOutOfRangeException(nameof(option))
         };
-        Width = widths[0].Max();
+        Width = option == Turtle ? 15 : widths[0].Max();
         Height = widths[0].Length;
         var slots = new List<MahjongTile>();
         for (int z = 0; z < widths.Length; z++)
@@ -56,13 +58,17 @@ public sealed class Mahjong : IRound
             int start = (Width - count - gap) / 2;
             for (int i = 0; i < count; i++)
                 slots.Add(new(slots.Count, start + i + (i >= count / 2 ? gap : 0), y, z, 0));
+            if (option == Turtle && z == 0 && y == 3)
+                foreach (int x in new[] { 0, 13, 14 }) slots.Add(new(slots.Count, x, 3.5, 0, 0));
         }
+        if (option == Turtle) slots.Add(new(slots.Count, 6.5, 3.5, 4, 0));
         tiles = slots.ToArray();
         Tiles = Array.AsReadOnly(tiles);
-        var ids = tiles.ToDictionary(t => (t.X, t.Y, t.Z), t => t.Id);
-        neighbors = tiles.Select(t => (ids.GetValueOrDefault((t.X, t.Y, t.Z + 1), -1),
-                                      ids.GetValueOrDefault((t.X - 1, t.Y, t.Z), -1),
-                                      ids.GetValueOrDefault((t.X + 1, t.Y, t.Z), -1))).ToArray();
+        // Half-offset wings touch two rows, and the cap overlaps four tiles.
+        int[] Blocking(MahjongTile t, int side) => tiles.Where(b => Math.Abs(b.Y - t.Y) < 1 &&
+            (side == 0 ? b.Z == t.Z + 1 && Math.Abs(b.X - t.X) < 1 : b.Z == t.Z && b.X == t.X + side))
+            .Select(b => b.Id).ToArray();
+        neighbors = tiles.Select(t => (Blocking(t, 0), Blocking(t, -1), Blocking(t, 1))).ToArray();
         firstRoute = route = PlanPairs() ?? throw new InvalidOperationException("Invalid tile layout.");
         // Four copies of each ordinary tile, four distinct flowers and four distinct seasons.
         Deal(Enumerable.Range(0, 136).Select(i => i / 4).Concat(Enumerable.Range(34, 8)));
@@ -73,26 +79,40 @@ public sealed class Mahjong : IRound
     private bool Free(int id, bool[] gone)
     {
         var (above, left, right) = neighbors[id];
-        return !gone[id] && (above < 0 || gone[above]) &&
-            (left < 0 || gone[left] || right < 0 || gone[right]);
+        bool Clear(int[] side)
+        {
+            foreach (int blocker in side) if (!gone[blocker]) return false;
+            return true;
+        }
+        return !gone[id] && Clear(above) && (Clear(left) || Clear(right));
     }
 
     private static int Family(int face) => face < 34 ? face : face < 38 ? 34 : 35;
     public bool CanPair(int a, int b) => a != b && IsFree(a) && IsFree(b) &&
         Family(tiles[a].Face) == Family(tiles[b].Face);
 
-    // Each intact layer has even size. Removing pairs within a layer always leaves
-    // at least two open ends on the highest occupied layer until the board is clear.
+    // Pair the single cap with a base tile to leave even layers. Each intact
+    // top layer then has at least two open ends until the board is clear.
     private Play[]? PlanPairs()
     {
         var gone = (bool[])removed.Clone();
         var plan = new Play[Remaining / 2];
-        Span<int> byLayer = stackalloc int[4];
+        Span<int> byLayer = stackalloc int[5];
         for (int i = 0; i < plan.Length; i++)
         {
             var free = tiles.Where(t => Free(t.Id, gone)).ToArray();
             if (free.Length < 2) return null;
             random.Shuffle(free);
+            if (tiles[^1].Z == 4 && !gone[^1])
+            {
+                int edge = Array.FindIndex(free, t => t.Z == 0);
+                if (edge >= 0)
+                {
+                    plan[i] = new Play(tiles[^1].Id, free[edge].Id);
+                    gone[^1] = gone[free[edge].Id] = true;
+                    continue;
+                }
+            }
             byLayer.Fill(-1);
             int a = free[0].Id, b = free[1].Id;
             foreach (var tile in free)

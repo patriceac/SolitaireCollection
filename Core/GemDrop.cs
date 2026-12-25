@@ -239,7 +239,7 @@ public sealed class GemDrop : IRound
             if (value > best) (best, hint) = (value, new Play(i));
         }
         if (Fireballs > 0 && best < 30)
-            return new(Fireball, Array.FindIndex(grid, cell => cell.Armor > 0));
+            return new(Fireball, Enumerable.Range(0, grid.Length).MaxBy(i => grid[i].Armor));
         return hint;
     }
 }
